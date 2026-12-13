@@ -3,7 +3,7 @@
  * Part interna (Google Apps Script). Les dades viuen en aquest mateix full de càlcul.
  * Primera vegada: executa la funció "instalar" des de l'editor.
  */
-const VERSIO = '1.1';
+const VERSIO = '1.2';
 // Adreça on està publicada l'app (s'omple quan sapiguem on s'allotja).
 const APP_URL = 'https://polrigoferrer.github.io/panelpersonal/';
 // Enganxa aquí, entre les cometes, la "URL de la aplicación web" (acaba en /exec).
@@ -14,22 +14,23 @@ const PER_CLASSIFICAR = 'Per classificar';
 const RETIRADA = 'Retirada d\'efectiu';
 const INGRES_CAIXER = 'Ingrés al caixer';
 const TRASPAS = 'Traspàs entre comptes';
-const CADA_ANY = 'Cada any', UN_COP = 'Un cop';
+const CADA_ANY = 'Cada any', UN_COP = 'Un cop', CADA_6 = 'Cada 6 mesos';
 
 const PESTANYES = {
   Moviments: ['ID', 'Data', 'Tipus', 'Import', 'Categoria', 'Concepte', 'Mètode', 'Origen', 'Nota', 'Creat', 'Empremta', 'Compte', 'Destí'],
   Categories: ['Nom', 'Tipus', 'Pressupost', 'Icona', 'Paraules clau', 'Setmanal'],
   Comptes: ['Nom', 'Tipus', 'Saldo', 'Actualitzat'],
   Saldos: ['Data', 'Compte', 'Saldo'],
-  Objectius: ['ID', 'Nom', 'Meta', 'Estalviat', 'Data límit', 'Icona', 'Nota', 'Creat'],
+  Objectius: ['ID', 'Nom', 'Meta', 'Estalviat', 'Data límit', 'Icona', 'Nota', 'Creat', 'Mensual'],
+  Extres: ['ID', 'Nom', 'Import', 'Data', 'Repeteix', 'Objectiu', 'Actiu'],
   Aportacions: ['Data', 'ObjectiuID', 'Import', 'Nota'],
   Fixos: ['ID', 'Nom', 'Tipus', 'Import', 'Dia', 'Categoria', 'Actiu', 'Compte'],
   Previstos: ['ID', 'Nom', 'Import', 'Data', 'Repeteix', 'Categoria', 'Compte', 'Avís dies', 'Actiu', 'Nota'],
   Informes: ['Mes', 'Generat', 'Puntuació', 'Ingressos', 'Despeses', 'Estalvi', 'Consells'],
   Config: ['Clau', 'Valor']
 };
-const EDITABLES = { Categories: 'Nom', Comptes: 'Nom', Objectius: 'ID', Fixos: 'ID', Previstos: 'ID' };
-const NUMERIQUES = ['Import', 'Pressupost', 'Saldo', 'Meta', 'Estalviat', 'Dia', 'Avís dies'];
+const EDITABLES = { Categories: 'Nom', Comptes: 'Nom', Objectius: 'ID', Fixos: 'ID', Previstos: 'ID', Extres: 'ID' };
+const NUMERIQUES = ['Import', 'Pressupost', 'Saldo', 'Meta', 'Estalviat', 'Dia', 'Avís dies', 'Mensual'];
 const DATES = ['Data', 'Data límit', 'Actualitzat', 'Creat'];
 
 // Nom, tipus, pressupost, icona, paraules clau, compta per al límit setmanal
@@ -74,7 +75,7 @@ const PARAULES_NOVES = {
 
 const API = {
   getDades: getDades, getInforme: getInforme, guardarMoviment: guardarMoviment, esborrarMoviment: esborrarMoviment,
-  sincronitza: sincronitza, guardarFila: guardarFila, esborrarFila: esborrarFila, aportar: aportar,
+  sincronitza: sincronitza, guardarFila: guardarFila, esborrarFila: esborrarFila, aportar: aportar, repartir: repartir,
   guardarConfig: guardarConfig, importarMoviments: importarMoviments, enviarInforme: enviarInforme, ping: function () { return VERSIO; }
 };
 
@@ -403,8 +404,88 @@ function propers_(fixos, prov, comptes, avui) {
 function objectius_() {
   return llegir_('Objectius').map(function (r) {
     return { ID: String(r['ID']), Nom: String(r['Nom']), Meta: num_(r['Meta']), Estalviat: num_(r['Estalviat']),
-      'Data límit': ymd_(r['Data límit']), Icona: String(r['Icona'] || '🎯'), Nota: String(r['Nota'] || '') };
+      'Data límit': ymd_(r['Data límit']), Icona: String(r['Icona'] || '🎯'), Nota: String(r['Nota'] || ''), Mensual: num_(r['Mensual']) };
   });
+}
+function extres_() {
+  return llegir_('Extres').map(function (r) {
+    const rp = String(r['Repeteix']);
+    return { ID: String(r['ID']), Nom: String(r['Nom']), Import: num_(r['Import']), Data: ymd_(r['Data']),
+      Repeteix: rp === CADA_6 || rp === CADA_ANY ? rp : UN_COP, Objectiu: String(r['Objectiu'] || ''), Actiu: esNo_(r['Actiu']) ? 'no' : 'sí' };
+  });
+}
+
+/* ───────────────────────── Pla d'estalvi: repartiment i data estimada ───────────────────────── */
+
+/** L'objectiu incomplet al qual li falta més (rep el que sobra dels altres). */
+function mesLluny_(estat, q) {
+  let millor = null;
+  estat.forEach(function (o) {
+    if (!(o.meta > 0)) return;
+    const falta = o.meta - o.est - ((q && q[o.id]) || 0);
+    if (falta > 0.005 && (!millor || falta > millor.falta)) millor = { o: o, falta: falta };
+  });
+  return millor;
+}
+/**
+ * Quant toca a cada objectiu aquest mes. Cada un rep la seva aportació mensual sense passar de la meta;
+ * el que sobra (objectius ja complets) va a l'objectiu al qual li falta més.
+ */
+function quotes_(estat) {
+  const q = {}; let sobra = 0;
+  estat.forEach(function (o) {
+    if (!(o.mensual > 0)) return;
+    const falta = o.meta > 0 ? Math.max(0, o.meta - o.est) : Infinity, p = Math.min(o.mensual, falta);
+    if (p > 0) q[o.id] = p;
+    sobra += o.mensual - p;
+  });
+  while (sobra > 0.005) {
+    const m = mesLluny_(estat, q);
+    if (!m) break;
+    const p = Math.min(sobra, m.falta);
+    q[m.o.id] = (q[m.o.id] || 0) + p; sobra -= p;
+  }
+  return q;
+}
+/** Mes (yyyy-mm) en què arribaria cada objectiu, comptant les aportacions mensuals i els ingressos extra previstos. */
+function projeccio_(objs, extres, avui) {
+  const estat = objs.map(function (o) { return { id: o.ID, meta: o.Meta, est: o.Estalviat, mensual: o.Mensual }; });
+  const out = {}, mesAra = avui.slice(0, 7);
+  const posa = function (id, imp) {
+    let o = estat.filter(function (x) { return x.id === id; })[0];
+    while (imp > 0.005) {
+      if (!o || (o.meta > 0 && o.est >= o.meta - 0.005)) { const m = mesLluny_(estat); if (!m) return; o = m.o; }
+      const p = o.meta > 0 ? Math.min(imp, o.meta - o.est) : imp;
+      o.est += p; imp -= p;
+      if (imp > 0.005) o = null;
+    }
+  };
+  const marca = function (mes) { estat.forEach(function (o) { if (o.meta > 0 && o.est >= o.meta - 0.005 && !out[o.id]) out[o.id] = mes; }); };
+  estat.forEach(function (o) { if (o.meta > 0 && o.est >= o.meta - 0.005) out[o.id] = 'fet'; });
+  for (let i = 0; i <= 480; i++) {
+    const mes = mesAnterior_(mesAra, -i);
+    if (i > 0) { const q = quotes_(estat); estat.forEach(function (o) { if (q[o.id]) o.est += q[o.id]; }); }
+    extres.forEach(function (e) {
+      if (e.Actiu === 'no' || !e.Data || !(e.Import > 0)) return;
+      const dif = mesosEntre_(e.Data, mes + '-01'), pas = e.Repeteix === CADA_6 ? 6 : e.Repeteix === CADA_ANY ? 12 : 0;
+      if (dif < 0 || (pas ? dif % pas !== 0 : dif !== 0)) return;
+      if (i === 0 && mes + e.Data.slice(7) < avui) return; // ja ha passat aquest mes
+      posa(e.Objectiu, e.Import);
+    });
+    marca(mes);
+    if (estat.every(function (o) { return !(o.meta > 0) || out[o.id]; })) break;
+  }
+  return out;
+}
+/** Resum de l'estalvi: què hi ha als comptes d'estalvi, què està assignat a objectius i la proposta del mes. */
+function plaEstalvi_(objs, extres, comptes, cfg, avui) {
+  const estat = objs.map(function (o) { return { id: o.ID, meta: o.Meta, est: o.Estalviat, mensual: o.Mensual }; });
+  const q = quotes_(estat), proj = projeccio_(objs, extres, avui);
+  const saldo = comptes.filter(function (c) { return c.Tipus !== 'Corrent' && c.Tipus !== 'Efectiu'; }).reduce(function (s, c) { return s + c.Saldo; }, 0);
+  const assignat = objs.reduce(function (s, o) { return s + o.Estalviat; }, 0);
+  const proposta = objs.filter(function (o) { return q[o.ID] > 0; }).map(function (o) { return { id: o.ID, nom: o.Nom, icona: o.Icona, imp: r2_(q[o.ID]) }; });
+  return { saldo: r2_(saldo), assignat: r2_(assignat), senseAssignar: r2_(saldo - assignat), proposta: proposta,
+    total: r2_(proposta.reduce(function (s, x) { return s + x.imp; }, 0)), fetAquestMes: String(cfg.ultim_repartiment || '') === 'mes ' + avui.slice(0, 7), estimat: proj };
 }
 function config_() {
   const o = {};
@@ -625,6 +706,9 @@ function getDades(mes) {
   mes = mes || avui.slice(0, 7);
   const movs = movs_(), cats = cats_(), fixos = fixos_(), cfg = config_();
   const res = resumMes_(movs, mes, cats), comptes = saldos_(comptes_(), movs), previstos = previstos_(), prov = provisions_(previstos, avui);
+  const objs = objectius_(), extres = extres_(), pla = plaEstalvi_(objs, extres, comptes, cfg, avui);
+  objs.forEach(function (o) { o.estimat = pla.estimat[o.ID] || ''; });
+  delete pla.estimat;
   return {
     versio: VERSIO, avui: avui, mes: mes, resum: res,
     previsio: mes === avui.slice(0, 7) ? previsio_(res, fixos, cfg, avui, prov) : null,
@@ -635,7 +719,7 @@ function getDades(mes) {
       .map(function (m) { return { id: m.id, data: m.data, tipus: m.tipus, imp: m.imp, cat: m.cat, concepte: m.concepte, metode: m.metode, origen: m.origen, nota: m.nota, compte: m.compte, desti: m.desti }; }),
     categories: cats, fixos: fixos, comptes: comptes, rols: rols_(comptes), previstos: previstos,
     provisions: { mensual: prov.mensual, acumulat: prov.acumulat, items: prov.items }, propers: propers_(fixos, prov, comptes, avui),
-    objectius: objectius_(), config: cfg, urlFull: ss_().getUrl()
+    objectius: objs, extres: extres, pla: pla, config: cfg, urlFull: ss_().getUrl()
   };
 }
 
@@ -771,6 +855,43 @@ function aportar(objectiuId, imp, nota) {
     ss_().getSheetByName('Objectius').getRange(f._fila, PESTANYES.Objectius.indexOf('Estalviat') + 1).setValue(nou);
     ss_().getSheetByName('Aportacions').appendRow([new Date(), String(objectiuId), num_(imp), nota || '']);
     return nou;
+  });
+}
+
+/**
+ * Reparteix estalvi entre objectius d'un sol cop i de manera que quadri:
+ * o = {id, total, origen, parts: [{id, imp}], data, nota, mensual}
+ * Fa el traspàs del compte d'origen al compte d'estalvi i suma a cada objectiu la seva part. Si es repeteix el mateix id, no fa res.
+ */
+function repartir(o) {
+  return ambBloqueig_(function () {
+    o = o || {};
+    const parts = (o.parts || []).map(function (x) { return { id: String(x.id), imp: r2_(num_(x.imp)) }; }).filter(function (x) { return x.imp; });
+    const suma = r2_(parts.reduce(function (s, x) { return s + x.imp; }, 0)), total = r2_(num_(o.total));
+    if (total < 0) throw new Error('L\'import no pot ser negatiu');
+    if (suma > total + 0.005 && total > 0) throw new Error('Has repartit més del que traspasses');
+    const movs = movs_(), id = String(o.id || id_());
+    if (movs.some(function (m) { return m.id === id; }) || llegir_('Aportacions').some(function (r) { return String(r['Nota']).indexOf('#' + id) >= 0; })) return { ja: true };
+    const rols = rols_(comptes_()), data = o.data || avui_();
+    if (total > 0) {
+      if (!rols.estalvi) throw new Error('No tens cap compte de tipus Estalvi');
+      if (!o.origen || o.origen === rols.estalvi) throw new Error('Tria de quin compte surten els diners');
+      const ex = {}; movs.forEach(function (m) { ex[m.id] = m._fila; });
+      guardarMoviment_(ss_().getSheetByName('Moviments'), ex, [], { id: id, nou: true, data: data, tipus: T, imp: total, cat: TRASPAS,
+        concepte: o.nota || 'Estalvi', compte: o.origen, desti: rols.estalvi });
+    }
+    const sh = ss_().getSheetByName('Objectius'), files = llegir_('Objectius'), col = PESTANYES.Objectius.indexOf('Estalviat') + 1;
+    parts.forEach(function (x) {
+      const f = files.filter(function (r) { return String(r['ID']) === x.id; })[0];
+      if (!f) throw new Error('No trobo un dels objectius');
+      sh.getRange(f._fila, col).setValue(r2_(num_(f['Estalviat']) + x.imp));
+      ss_().getSheetByName('Aportacions').appendRow([new Date(), x.id, x.imp, (o.nota || 'Repartiment') + ' #' + id]);
+    });
+    if (o.mensual) {
+      const shC = ss_().getSheetByName('Config'), fc = llegir_('Config').filter(function (r) { return String(r['Clau']) === 'ultim_repartiment'; })[0];
+      if (fc) shC.getRange(fc._fila, 2).setValue('mes ' + data.slice(0, 7)); else shC.appendRow(['ultim_repartiment', 'mes ' + data.slice(0, 7)]);
+    }
+    return { ja: false, traspas: total, repartit: suma };
   });
 }
 
