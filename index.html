@@ -53,6 +53,8 @@ html[data-tema="fosc"] .hero{background:linear-gradient(135deg,#5a3be0,#9a3fd6)}
 .bar{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
 .bar i{display:block;height:100%;border-radius:99px;background:var(--pri);transition:width .4s}
 .bar.bad i{background:var(--bad)} .bar.warn i{background:var(--warn)}
+.chk{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink);font-weight:500}.chk input{width:22px;height:22px;flex:none;padding:0}
+.avis{border-radius:14px;background:rgba(217,130,0,.16);padding:10px 12px;font-size:14px;margin-bottom:8px}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
 .tile{padding:12px;border-radius:18px}
 .tile small{color:var(--ink2);font-size:12px;font-weight:600}
@@ -157,6 +159,16 @@ const sumaMes = (m, n) => { const p = m.split('-'); const d = new Date(Date.UTC(
 const idNou = () => Math.random().toString(36).slice(2, 10);
 const D = 'Despesa', I = 'Ingrés', T = 'Traspàs', PC = 'Per classificar';
 const METODES = ['Efectiu', 'Targeta', 'Bizum', 'Transferència'];
+const ING_CAIXER = 'Ingrés al caixer', RETIRADA = 'Retirada d\'efectiu';
+/** La part de Google ja és la 1.1 (saldos, traspassos, càrrecs previstos)? */
+const V11 = () => !!(DD && DD.rols && parseFloat(DD.versio) >= 1.1);
+const rols = () => (DD && DD.rols) || { banc: '', efectiu: '', estalvi: '' };
+function compteDe(m) { const r = rols(); if (m.compte) return m.compte; if (m.tipus === I) return m.origen === 'Banc' ? r.banc : r.efectiu;
+  if (m.tipus === T) return m.cat === ING_CAIXER ? r.efectiu : r.banc; return m.metode === 'Efectiu' ? r.efectiu : r.banc; }
+function destiDe(m) { const r = rols(); if (m.tipus !== T) return ''; if (m.desti) return m.desti; return m.cat === ING_CAIXER ? r.banc : m.cat === RETIRADA ? r.efectiu : ''; }
+const grupCompte = c => c.Tipus === 'Corrent' ? 'Banc' : c.Tipus === 'Efectiu' ? 'Efectiu' : 'Estalvis';
+const sumaGrup = g => (DD.comptes || []).filter(c => grupCompte(c) === g).reduce((s, c) => s + c.Saldo, 0);
+const diesText = n => n <= 0 ? 'avui' : n === 1 ? 'demà' : 'd\'aquí a ' + n + ' dies';
 
 function toast(t, ms) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms || 2200); }
 function tema(t) { if (t) LS.set('tema', t); t = LS.get('tema', 'auto');
@@ -225,7 +237,19 @@ function pintaNav() {
   $('#nav').innerHTML = '<div class="in glass">' + b('inici', '🏠', 'Inici') + b('moviments', '🧾', 'Moviments') +
     '<button class="fab" onclick="obreMoviment()" aria-label="Afegeix despesa">+</button>' + b('estalvi', '🎯', 'Estalvi') + b('informe', '📊', 'Informe') + '</div>';
 }
-function ves(v) { VISTA = v; if (v === 'informe') { INF = null; carregaInforme(); } pinta(); scrollTo(0, 0); }
+/* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
+let FULL = false, POPS = 0;
+function ves(v) {
+  const abans = VISTA; VISTA = v;
+  if (abans === 'inici' && v !== 'inici') history.pushState({ v: 1 }, '');
+  else if (abans !== 'inici' && v === 'inici' && history.state && history.state.v) { POPS++; history.back(); }
+  if (v === 'informe') { INF = null; carregaInforme(); } pinta(); scrollTo(0, 0);
+}
+window.addEventListener('popstate', () => {
+  if (POPS > 0) { POPS--; return; }
+  if (FULL) { tanca(true); return; }
+  if (VISTA !== 'inici') { VISTA = 'inici'; pinta(); scrollTo(0, 0); }
+});
 async function canviaMes(n) {
   MES = sumaMes(MES, n); INF = null; toast('Carregant ' + nomMes(MES) + '…', 900);
   try { await api('ping'); if (VISTA === 'informe') carregaInforme(); } catch (e) { MES = DD.mes; toast('Sense connexió', 2500); }
@@ -252,6 +276,18 @@ function vInici() {
     h += '<div class="card glass hero"><small>Has gastat ' + (actual ? 'aquest mes' : 'el ' + nomMes(MES)) + '</small><div class="big">' + eur(r.despeses) + '</div>' +
       (actual ? '<div class="sub"><span>Posa un límit setmanal i el teu sou per veure què et queda.</span></div><div class="mini"><div onclick="obreAjustos()" style="text-align:center;font-weight:700;font-size:14px">Configura els límits →</div></div>' : '') + '</div>';
   }
+  if (V11()) {
+    h += '<div class="tiles">' + ['Banc', 'Efectiu', 'Estalvis'].map(g => { const v = sumaGrup(g); return '<button class="tile glass" style="text-align:left" onclick="ves(\'estalvi\')"><small>' + ({ Banc: '🏦', Efectiu: '💵', Estalvis: '🐷' })[g] + ' ' + g + '</small><b class="' + (v < 0 ? 'bad' : '') + '">' + eur0(v) + '</b></button>'; }).join('') + '</div>';
+    const pr = DD.propers, pv = DD.provisions;
+    if (actual && pr && (pr.items.length || pv.mensual > 0)) {
+      h += '<div class="card glass"><h2>Pròxims càrrecs</h2>';
+      if (pr.falta > 0) h += '<div class="avis">⚠️ Al banc hi tens <b>' + eur(pr.saldoBanc) + '</b> i en 10 dies et cobraran ' + eur(pr.total10) + '. <b>Ingressa-hi ' + eur(pr.falta) + '</b>' + (pr.abans ? ' abans del ' + diaCurt(pr.abans) : '') + '.</div>';
+      h += pr.items.slice(0, 5).map(x => '<div class="row"><div class="ico">' + (x.origen === 'previst' ? '🛡️' : '📅') + '</div><div class="mid"><b>' + esc(x.nom) + '</b><small>' + diaCurt(x.data) + ' · ' + diesText(x.dies) + (x.compte ? ' · ' + esc(x.compte) : '') + '</small></div><div class="amt">' + eur(x.imp) + '</div></div>').join('');
+      if (!pr.items.length) h += '<div class="empty" style="padding:6px 0">Cap càrrec en els propers 30 dies.</div>';
+      if (pv.mensual > 0) h += '<button class="row" onclick="ves(\'estalvi\')"><div class="ico">🫙</div><div class="mid"><b>Aparta ' + eur(pv.mensual) + ' aquest mes</b><small>Per als càrrecs previstos (assegurances…)</small></div><span class="muted">›</span></button>';
+      h += '</div>';
+    }
+  }
   const prev = actual && p.ingressosPrevistos > r.ingressos, ing = prev ? p.ingressosPrevistos : r.ingressos, est = ing - r.despeses;
   h += '<div class="tiles"><div class="tile glass"><small>' + (prev ? 'Ingrés previst' : 'Ingressos') + '</small><b class="ok">' + eur0(ing) + '</b></div>' +
     '<div class="tile glass"><small>Despeses</small><b class="bad">' + eur0(r.despeses) + '</b></div>' +
@@ -274,7 +310,8 @@ function vInici() {
       '<div><small class="muted">Estalvi previst</small><br><b style="font-size:20px" class="' + (p.estalviPrevist >= 0 ? 'ok' : 'bad') + '">' + (p.ingressosPrevistos > 0 ? eur(p.estalviPrevist) : '—') + '</b></div></div>' +
       '<table class="prev"><tr><td>Ritme actual</td><td>' + eur(p.ritmeDiari) + ' / dia</td></tr>' +
       (p.objectiuEstalvi > 0 ? '<tr><td>Objectiu d\'estalvi</td><td>' + eur(p.objectiuEstalvi) + '</td></tr>' : '') +
-      p.pendents.map(f => '<tr><td>Pendent dia ' + f.dia + ': ' + esc(f.nom) + '</td><td>' + eur(f.imp) + '</td></tr>').join('') + '</table></div>';
+      (p.provisions > 0 ? '<tr><td>Reserva per a càrrecs previstos</td><td>' + eur(p.provisions) + '</td></tr>' : '') +
+      p.pendents.map(f => '<tr><td>Pendent dia ' + f.dia + ': ' + esc(f.nom) + (f.previst ? ' <small class="muted">(de la reserva)</small>' : '') + '</td><td>' + eur(f.imp) + '</td></tr>').join('') + '</table></div>';
   }
   // Historial
   const hi = DD.historial, mx = Math.max.apply(null, hi.map(x => Math.max(x.ingressos, x.despeses)).concat([1]));
@@ -289,22 +326,39 @@ function vInici() {
   h += '<div style="text-align:center;margin:18px 0"><button class="link" onclick="ves(\'mes\')">⚙️ Més opcions</button></div>';
   return h;
 }
-const pendentsLocals = () => CUA.filter(m => m.nou && m.data.slice(0, 7) === MES).map(m => Object.assign({ pendent: 1 }, m, { cat: m.cat || PC }));
+const pendentsLocals = () => CUA.filter(m => m.nou && m.data.slice(0, 7) === MES).map(m => Object.assign({ pendent: 1 }, m, { cat: m.cat || (m.tipus === T ? 'Traspàs entre comptes' : PC) }));
 function filaMov(m) {
   const signe = m.tipus === I ? '+' : m.tipus === T ? '' : '−';
   return '<button class="row" onclick="obreMoviment(\'' + esc(m.id) + '\')"><div class="ico">' + esc(icona(m.cat)) + '</div><div class="mid"><b>' + esc(m.concepte || m.cat) + '</b><small>' +
-    diaCurt(m.data) + ' · ' + esc(m.cat) + (m.metode ? ' · ' + esc(m.metode) : '') + (m.pendent ? ' · ⏳' : '') + '</small></div><div class="amt ' + (m.tipus === I ? 'ok' : '') + '">' + signe + eur(m.imp) + '</div></button>';
+    diaCurt(m.data) + ' · ' + (m.tipus === T && V11() ? esc(compteDe(m) || '?') + ' → ' + esc(destiDe(m) || '?') : esc(m.cat) + (m.metode ? ' · ' + esc(m.metode) : '') + (m.tipus === I && m.compte ? ' · ' + esc(m.compte) : '')) + (m.pendent ? ' · ⏳' : '') + '</small></div><div class="amt ' + (m.tipus === I ? 'ok' : '') + '">' + signe + eur(m.imp) + '</div></button>';
 }
 function vMoviments() {
-  const f = [['tots', 'Tots'], ['efectiu', 'Efectiu'], ['banc', 'Banc'], ['ingressos', 'Ingressos'], ['pc', 'Per classificar']];
+  const f = [['tots', 'Tots'], ['efectiu', 'Efectiu'], ['banc', 'Banc'], ['ingressos', 'Ingressos'], ['traspassos', 'Traspassos'], ['pc', 'Per classificar']];
   let h = '<div class="chips" style="margin-bottom:12px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px">' + f.map(x => '<button class="chip ' + (FILTRE === x[0] ? 'on' : '') + '" onclick="FILTRE=\'' + x[0] + '\';pinta()">' + x[1] + '</button>').join('') + '</div>';
-  const ll = pendentsLocals().concat(DD.moviments).filter(m => FILTRE === 'tots' || (FILTRE === 'efectiu' && m.metode === 'Efectiu') || (FILTRE === 'banc' && m.origen === 'Banc') || (FILTRE === 'ingressos' && m.tipus === I) || (FILTRE === 'pc' && m.tipus === D && (m.cat === PC || !m.cat)));
+  const ll = pendentsLocals().concat(DD.moviments).filter(m => FILTRE === 'tots' || (FILTRE === 'efectiu' && m.metode === 'Efectiu') || (FILTRE === 'banc' && m.origen === 'Banc') || (FILTRE === 'ingressos' && m.tipus === I) || (FILTRE === 'traspassos' && m.tipus === T) || (FILTRE === 'pc' && m.tipus === D && (m.cat === PC || !m.cat)));
   h += '<div class="card glass">' + (ll.length ? ll.map(filaMov).join('') : '<div class="empty">No hi ha moviments.</div>') + '</div>';
   return h;
 }
 function vEstalvi() {
-  const tot = DD.comptes.reduce((s, c) => s + c.Saldo, 0);
-  let h = '<div class="card glass hero"><small>Total estalviat i als comptes</small><div class="big">' + eur(tot) + '</div></div>';
+  const tot = DD.comptes.reduce((s, c) => s + c.Saldo, 0), v11 = V11();
+  let h = '<div class="card glass hero"><small>Tot el que tens</small><div class="big">' + eur(tot) + '</div>' +
+    (v11 ? '<div class="mini">' + ['Banc', 'Efectiu', 'Estalvis'].map(g => '<div>' + g + '<b>' + eur0(sumaGrup(g)) + '</b></div>').join('') + '</div>' : '') + '</div>';
+  h += '<div class="card glass"><h2>On tinc els diners</h2>' + DD.comptes.map(c => '<button class="row" onclick="obreCompte(\'' + esc(c.Nom).replace(/&#39;/g, "\\'") + '\')"><div class="ico">' + ({ Corrent: '🏦', Estalvi: '🐷', Efectiu: '💵', 'Inversió': '📈' }[c.Tipus] || '💰') + '</div><div class="mid"><b>' + esc(c.Nom) + '</b><small>' + esc(grupCompte(c)) + (c.Actualitzat ? ' · comprovat el ' + diaCurt(c.Actualitzat) : '') + '</small></div><div class="amt ' + (c.Saldo < 0 ? 'bad' : '') + '">' + eur(c.Saldo) + '</div></button>').join('') +
+    (v11 ? '<div class="two" style="margin-top:12px"><button class="btn" onclick="obreMoviment(null,false,T)">🔄 Traspàs</button><button class="btn sec" onclick="obreCompte()">Nou compte</button></div><p class="muted" style="font-size:12.5px;margin:10px 0 0">Els saldos es mouen sols amb el que apuntes. Si algun no quadra, toca\'l i posa-hi el saldo real.</p>' :
+      '<button class="btn sec" style="margin-top:12px" onclick="obreCompte()">Afegeix un compte</button>') + '</div>';
+  if (v11) {
+    const pv = DD.provisions;
+    h += '<div class="card glass"><h2>Càrrecs previstos</h2>';
+    if (!pv.items.length) h += '<div class="empty">Apunta aquí les assegurances i les despeses grans que saps que vindran. Et diré quant has d\'apartar cada mes.</div>';
+    pv.items.forEach(x => {
+      const pct = x.repeteix === 'Cada any' ? Math.min(100, x.acumulat / x.imp * 100) : 0;
+      h += '<div class="cat"><div class="l"><button onclick="obrePrevist(\'' + esc(x.ID) + '\')" style="text-align:left"><b>🛡️ ' + esc(x.nom) + '</b></button><span><b>' + eur(x.imp) + '</b></span></div>' +
+        (x.repeteix === 'Cada any' ? '<div class="bar"><i style="width:' + pct + '%;background:var(--warn)"></i></div>' : '') +
+        '<div class="l" style="margin-top:6px"><small class="muted">' + diaCurt(x.data) + ' ' + x.data.slice(0, 4) + ' · ' + diesText(x.dies) + '</small><small class="muted">aparta <b>' + eur(x.mensual) + '</b>/mes' + (x.acumulat > 0 ? ' · ara: ' + eur0(x.acumulat) : '') + '</small></div></div>';
+    });
+    if (pv.items.length) h += '<table class="prev"><tr><td>Has d\'apartar cada mes</td><td><b>' + eur(pv.mensual) + '</b></td></tr><tr><td>Hauries de tenir guardat ara</td><td><b>' + eur(pv.acumulat) + '</b></td></tr></table>';
+    h += '<button class="btn sec" style="margin-top:12px" onclick="obrePrevist()">Nou càrrec previst</button></div>';
+  }
   h += '<div class="card glass"><h2>Objectius</h2>';
   if (!DD.objectius.length) h += '<div class="empty">Crea el teu primer objectiu d\'estalvi.</div>';
   DD.objectius.forEach(o => {
@@ -318,8 +372,6 @@ function vEstalvi() {
       '<div class="bar"><i style="width:' + pct + '%;background:var(--ok)"></i></div><div class="l" style="margin-top:6px"><small class="muted">' + Math.round(pct) + ' %' + nota + '</small><button class="link" onclick="obreAportar(\'' + esc(o.ID) + '\')">+ Aportar</button></div></div>';
   });
   h += '<button class="btn sec" style="margin-top:12px" onclick="obreObjectiu()">Nou objectiu</button></div>';
-  h += '<div class="card glass"><h2>On tinc els diners</h2>' + DD.comptes.map(c => '<button class="row" onclick="obreCompte(\'' + esc(c.Nom) + '\')"><div class="ico">' + ({ Corrent: '🏦', Estalvi: '🐷', Efectiu: '💵', 'Inversió': '📈' }[c.Tipus] || '💰') + '</div><div class="mid"><b>' + esc(c.Nom) + '</b><small>' + esc(c.Tipus) + (c.Actualitzat ? ' · actualitzat ' + diaCurt(c.Actualitzat) : '') + '</small></div><div class="amt">' + eur(c.Saldo) + '</div></button>').join('') +
-    '<button class="btn sec" style="margin-top:12px" onclick="obreCompte()">Afegeix un compte</button></div>';
   return h;
 }
 async function carregaInforme() { try { INF = await api('getInforme', [MES], true); } catch (e) { INF = { error: e.message }; } if (VISTA === 'informe') pinta(); }
@@ -344,9 +396,11 @@ async function enviaInforme(b) { b.disabled = true; b.textContent = 'Enviant…'
 function vMes() {
   const it = (i, t, s, f) => '<button class="row" onclick="' + f + '"><div class="ico">' + i + '</div><div class="mid"><b>' + t + '</b><small>' + s + '</small></div><span class="muted">›</span></button>';
   const t = LS.get('tema', 'auto');
-  return '<div class="card glass">' + it('🎚️', 'Límits i sou', 'Límit setmanal, sou previst i objectiu d\'estalvi', 'obreAjustos()') +
+  return (V11() ? '' : '<div class="card glass"><b>Falta actualitzar la part de Google</b><p class="muted" style="font-size:14px;margin:6px 0 0">Per tenir els saldos, els traspassos i els càrrecs previstos, enganxa el codi nou a l\'Apps Script i publica una versió nova.</p></div>') +
+    '<div class="card glass">' + it('🎚️', 'Límits i sou', 'Límit setmanal, sou previst i objectiu d\'estalvi', 'obreAjustos()') +
     it('🏷️', 'Categories i límits', 'Límit mensual, icona i paraules clau de cada categoria', 'obreLlista(\'Categories\')') +
-    it('📅', 'Despeses i ingressos fixos', 'Lloguer, nòmina, subscripcions… per a la previsió', 'obreLlista(\'Fixos\')') +
+    it('📅', 'Despeses i ingressos fixos', 'Lloguer, nòmina, subscripcions… cada mes', 'obreLlista(\'Fixos\')') +
+    (V11() ? it('🛡️', 'Càrrecs previstos', 'Assegurances i despeses grans: quant apartar cada mes', 'ves(\'estalvi\')') : '') +
     it('🏦', 'Importa moviments d\'imagin', 'Puja l\'Excel o CSV que descarregues del banc', 'obreImportar()') +
     (DD.urlFull ? it('📗', 'Obre el full de càlcul', 'Totes les teves dades a Google Sheets', 'window.open(DD.urlFull,\'_blank\')') : '') + '</div>' +
     '<div class="card glass"><h2>Aspecte</h2><div class="seg">' + [['clar', '☀️ Clar'], ['fosc', '🌙 Fosc'], ['auto', 'Automàtic']].map(x => '<button class="' + (t === x[0] ? 'on' : '') + '" onclick="tema(\'' + x[0] + '\');pinta()">' + x[1] + '</button>').join('') + '</div></div>' +
@@ -369,32 +423,39 @@ async function connecta() {
 }
 
 /* ───────── Full inferior (formularis) ───────── */
-function obre(html) { $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#ov').classList.add('on'); }
-function tanca() { $('#ov').classList.remove('on'); $('#sheet').innerHTML = ''; if (REC) try { REC.abort(); } catch (e) {} }
+function obre(html) { $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#ov').classList.add('on'); if (!FULL) { FULL = true; history.pushState({ full: 1 }, ''); } }
+function tanca(dePop) { $('#ov').classList.remove('on'); $('#sheet').innerHTML = ''; if (REC) try { REC.abort(); } catch (e) {}
+  if (FULL) { FULL = false; if (dePop !== true) { POPS++; history.back(); } } }
 $('#ov').addEventListener('click', e => { if (e.target.id === 'ov') tanca(); });
 
 /* Afegir / editar moviment */
 let MV = null;
-function obreMoviment(id, perVeu) {
+function obreMoviment(id, perVeu, tipus) {
   const cats = (DD && DD.categories) || [];
   const ex = id ? (DD.moviments.concat(CUA)).find(m => m.id === id) : null;
   MV = ex ? Object.assign({}, ex) : { tipus: D, imp: '', cat: '', concepte: '', metode: 'Efectiu', data: avuiLocal(), nou: true };
   MV.catOriginal = ex ? ex.cat : null;
-  pintaMoviment(!ex);
+  if (ex && V11() && ex.tipus !== D) { MV.compte = compteDe(ex); MV.desti = destiDe(ex); }
+  if (!ex && tipus) posaTipus(tipus);
+  pintaMoviment();
   if (perVeu) setTimeout(dicta, 250);
 }
-function pintaMoviment(focus) {
+function posaTipus(t) { const r = rols(); MV.tipus = t; MV.cat = '';
+  MV.compte = t === D ? '' : r.efectiu; MV.desti = t === T ? r.banc : ''; }
+function chipsCompte(camp) { return '<div class="chips">' + (DD.comptes || []).map((c, i) => '<button class="chip ' + (MV[camp] === c.Nom ? 'on' : '') + '" onclick="MV.' + camp + '=DD.comptes[' + i + '].Nom;[...this.parentNode.children].forEach(b=>b.classList.toggle(\'on\',b===this))">' + esc(c.Nom) + '</button>').join('') + '</div>'; }
+function pintaMoviment() {
   const cats = (DD && DD.categories) || [], m = MV, edit = !m.nou || m.pendent;
   const llista = cats.filter(c => c.Tipus === m.tipus && c.Nom !== PC);
   obre('<h3>' + (m.nou ? 'Nou moviment' : 'Edita el moviment') + '<button class="mic" id="mic" onclick="dicta()" aria-label="Dicta-ho per veu">🎤</button></h3>' +
-    '<div class="seg">' + [D, I].map(t => '<button class="' + (m.tipus === t ? 'on' : '') + '" onclick="llegeixMov();MV.tipus=\'' + t + '\';MV.cat=\'\';pintaMoviment()">' + t + '</button>').join('') + '</div>' +
+    '<div class="seg">' + (V11() ? [D, I, T] : [D, I]).map(t => '<button class="' + (m.tipus === t ? 'on' : '') + '" onclick="llegeixMov();posaTipus(\'' + t + '\');pintaMoviment()">' + t + '</button>').join('') + '</div>' +
     '<div class="amount"><input id="mi" inputmode="decimal" placeholder="0" autocomplete="off" value="' + esc(m.imp === '' ? '' : String(m.imp).replace('.', ',')) + '"><span>€</span></div>' +
-    '<div class="grid">' + llista.map(c => '<button class="' + (m.cat === c.Nom ? 'on' : '') + '" onclick="triaCat(this,\'' + esc(c.Nom).replace(/&#39;/g, "\\'") + '\')"><span>' + esc(c.Icona) + '</span>' + esc(c.Nom) + '</button>').join('') + '</div>' +
+    (m.tipus === T ? '<label>D\'on surten</label>' + chipsCompte('compte') + '<label>On van</label>' + chipsCompte('desti') : '') +
+    '<div class="grid"' + (m.tipus === T ? ' style="display:none"' : '') + '>' + llista.map(c => '<button class="' + (m.cat === c.Nom ? 'on' : '') + '" onclick="triaCat(this,\'' + esc(c.Nom).replace(/&#39;/g, "\\'") + '\')"><span>' + esc(c.Icona) + '</span>' + esc(c.Nom) + '</button>').join('') + '</div>' +
     (m.tipus === D ? '<label>Com has pagat</label><div class="chips" id="mm">' + METODES.map(x => '<button class="chip ' + (m.metode === x ? 'on' : '') + '" onclick="MV.metode=\'' + x + '\';[...this.parentNode.children].forEach(b=>b.classList.toggle(\'on\',b===this))">' + x + '</button>').join('') + '</div>' : '') +
+    (m.tipus === I && V11() ? '<label>On han entrat</label>' + chipsCompte('compte') : '') +
     '<div class="two"><div><label>Concepte (opcional)</label><input id="mc" value="' + esc(m.concepte) + '" placeholder="Cafè, benzina…"></div><div><label>Data</label><input id="md" type="date" value="' + esc(m.data) + '"></div></div>' +
     '<button class="btn" style="margin-top:18px" onclick="desaMoviment()">Desa</button>' +
     (!m.nou || m.pendent ? '<button class="btn del" onclick="esborraMoviment()">Esborra</button>' : ''));
-  if (focus) setTimeout(() => { const i = $('#mi'); if (i) i.focus(); }, 60);
 }
 function llegeixMov() { if (!$('#mi')) return; MV.imp = $('#mi').value; MV.concepte = $('#mc').value; MV.data = $('#md').value || avuiLocal(); }
 function triaCat(b, nom) { MV.cat = MV.cat === nom ? '' : nom; [...b.parentNode.children].forEach(x => x.classList.toggle('on', x === b && MV.cat === nom)); }
@@ -402,7 +463,9 @@ function desaMoviment() {
   llegeixMov();
   const imp = Math.abs(num(MV.imp));
   if (!imp) { toast('Posa l\'import'); $('#mi').focus(); return; }
-  const m = { id: MV.id || idNou(), nou: !!MV.nou, data: MV.data, tipus: MV.tipus, imp: imp, cat: MV.cat, concepte: MV.concepte.trim(), metode: MV.tipus === D ? MV.metode : '', nota: MV.nota || '' };
+  if (MV.tipus === T && (!MV.compte || !MV.desti || MV.compte === MV.desti)) { toast('Tria dos comptes diferents'); return; }
+  const m = { id: MV.id || idNou(), nou: !!MV.nou, data: MV.data, tipus: MV.tipus, imp: imp, cat: MV.cat, concepte: MV.concepte.trim(), metode: MV.tipus === D ? MV.metode : '', nota: MV.nota || '',
+    compte: MV.tipus === D ? '' : (MV.compte || ''), desti: MV.tipus === T ? MV.desti : '' };
   if (!m.nou && MV.catOriginal === PC && m.cat && m.concepte) m.apren = true;
   CUA = CUA.filter(x => x.id !== m.id); CUA.push(m); LS.set('cua', CUA);
   if (m.nou && DD && DD.mes === m.data.slice(0, 7)) aplicaLocal(m, 1);
@@ -410,6 +473,8 @@ function desaMoviment() {
 }
 /** Ajusta les xifres principals a l'instant, sense esperar el servidor. */
 function aplicaLocal(m, s) {
+  if (V11()) { const mou = (n, q) => { const c = DD.comptes.find(x => x.Nom === n); if (c) c.Saldo += q; };
+    if (m.tipus === I) mou(compteDe(m), s * m.imp); else { mou(compteDe(m), -s * m.imp); if (m.tipus === T) mou(destiDe(m), s * m.imp); } }
   if (m.tipus !== D) { if (m.tipus === I) { DD.resum.ingressos += s * m.imp; DD.resum.estalvi += s * m.imp; } return; }
   const r = DD.resum; r.despeses += s * m.imp; r.estalvi -= s * m.imp;
   const nom = m.cat || PC; let c = r.perCategoria.find(x => x.nom === nom);
@@ -499,7 +564,8 @@ const camp = (k, l, t, extra) => Object.assign({ k: k, id: net(k).replace(/[^a-z
 
 function obreAjustos() {
   const c = DD.config;
-  formulari('Límits i sou', [camp('limit_setmanal', 'Límit de despesa per setmana (€)', 'num', { p: 'Per exemple 120' }), camp('ingres_mensual_previst', 'Sou net que cobres al mes (€)', 'num'), camp('objectiu_estalvi_mensual', 'Quant vols estalviar cada mes (€)', 'num')],
+  formulari('Límits i sou', [camp('limit_setmanal', 'Límit de despesa per setmana (€)', 'num', { p: 'Per exemple 120' }), camp('ingres_mensual_previst', 'Sou net que cobres al mes (€)', 'num'), camp('objectiu_estalvi_mensual', 'Quant vols estalviar cada mes (€)', 'num')]
+    .concat(V11() ? [camp('avisos_correu', 'Avisa\'m per correu abans dels càrrecs', 'text', { ops: ['sí', 'no'] })] : []),
     c, async o => { try { for (const k of Object.keys(o)) await api('guardarConfig', [k, o[k] === '' ? 0 : o[k]]); toast('Desat ✓'); pinta(); } catch (e) { toast('Error: ' + e.message, 4000); return false; } });
 }
 function obreObjectiu(id) {
@@ -513,8 +579,15 @@ function obreAportar(id) {
 }
 function obreCompte(nom) {
   const c = nom ? DD.comptes.find(x => x.Nom === nom) : { Tipus: 'Estalvi' };
-  formulari(nom ? 'Actualitza el saldo' : 'Nou compte', [camp('Nom', 'Nom', 'text', { p: 'Compte remunerat' }), camp('Tipus', 'Tipus', 'text', { ops: ['Corrent', 'Estalvi', 'Efectiu', 'Inversió'] }), camp('Saldo', 'Saldo actual (€)', 'num')],
+  formulari(nom ? 'Actualitza el saldo' : 'Nou compte', [camp('Nom', 'Nom', 'text', { p: 'Compte remunerat' }), camp('Tipus', 'Tipus', 'text', { ops: ['Corrent', 'Estalvi', 'Efectiu', 'Inversió'] }), camp('Saldo', 'Quant hi ha ara mateix (€)', 'num')],
     c, v => fes('guardarFila', ['Comptes', v, nom || ''], 'Desat ✓'), nom ? () => fes('esborrarFila', ['Comptes', nom], 'Esborrat') : null);
+}
+function obrePrevist(id) {
+  const p = id ? DD.previstos.find(x => x.ID === id) : { Repeteix: 'Cada any', 'Avís dies': 15, Actiu: 'sí', Categoria: DD.categories.some(c => c.Nom === 'Assegurances') ? 'Assegurances' : '' };
+  formulari(id ? 'Edita el càrrec previst' : 'Nou càrrec previst', [camp('Nom', 'Nom', 'text', { p: 'Assegurança de la moto' }), camp('Import', 'Import (€)', 'num'), camp('Data', 'Dia que el cobren', 'date'),
+    camp('Repeteix', 'Es repeteix', 'text', { ops: ['Cada any', 'Un cop'] }), camp('Categoria', 'Categoria', 'text', { ops: [''].concat(DD.categories.filter(c => c.Tipus === D).map(c => c.Nom)) }),
+    camp('Compte', 'D\'on es paga (buit = banc)', 'text', { ops: [''].concat(DD.comptes.map(c => c.Nom)) }), camp('Avís dies', 'Avisa\'m per correu quants dies abans', 'num'), camp('Actiu', 'Actiu', 'text', { ops: ['sí', 'no'] })],
+    p, v => fes('guardarFila', ['Previstos', Object.assign({ ID: id || '' }, v)], 'Desat ✓'), id ? () => fes('esborrarFila', ['Previstos', id], 'Esborrat') : null);
 }
 function obreLlista(p) {
   const esCat = p === 'Categories', ll = esCat ? DD.categories.filter(c => c.Nom !== PC) : DD.fixos;
@@ -532,7 +605,8 @@ function obreFila(p, i) {
   } else {
     const f = i >= 0 ? DD.fixos[i] : { Tipus: D, Actiu: 'sí', Dia: 1 };
     formulari(i >= 0 ? f.Nom : 'Nou fix', [camp('Nom', 'Nom', 'text', { p: 'Lloguer, nòmina, gimnàs…' }), camp('Tipus', 'Tipus', 'text', { ops: [D, I] }), camp('Import', 'Import (€)', 'num'), camp('Dia', 'Dia del mes', 'num'),
-      camp('Categoria', 'Categoria', 'text', { ops: [''].concat(DD.categories.map(c => c.Nom)) }), camp('Actiu', 'Actiu', 'text', { ops: ['sí', 'no'] })],
+      camp('Categoria', 'Categoria', 'text', { ops: [''].concat(DD.categories.map(c => c.Nom)) }), camp('Actiu', 'Actiu', 'text', { ops: ['sí', 'no'] })]
+      .concat(V11() ? [camp('Compte', 'D\'on es paga (buit = banc)', 'text', { ops: [''].concat(DD.comptes.map(c => c.Nom)) })] : []),
       f, async v => (await fes('guardarFila', ['Fixos', Object.assign({ ID: f.ID || '' }, v)], 'Desat ✓')) && (obreLlista(p), false), i >= 0 ? () => fes('esborrarFila', ['Fixos', f.ID], 'Esborrat') : null);
   }
 }
@@ -578,11 +652,12 @@ function detecta(M) {
   let h = -1;
   for (let i = 0; i < Math.min(M.length, 40); i++) { const r = M[i].map(net);
     if (r.some(c => /fecha|^data|date/.test(c)) && r.some(c => /import|cantidad|amount|cargo|debe|carrec|monto/.test(c))) { h = i; break; } }
-  let cD = -1, cC = -1, cI = -1, cCar = -1, cAb = -1, ini = 0;
+  let cD = -1, cC = -1, cI = -1, cCar = -1, cAb = -1, cS = -1, ini = 0;
   if (h >= 0) { const r = M[h].map(net); ini = h + 1;
     cD = r.findIndex(c => /(fecha|^data|date).*(oper|mov)/.test(c)); if (cD < 0) cD = r.findIndex(c => /fecha|^data|date/.test(c));
     cC = r.findIndex(c => /concept|descrip|detall|movim|observ/.test(c) && !/fecha|^data/.test(c));
     cI = r.findIndex(c => /^import|cantidad|amount|monto/.test(c) && !/saldo/.test(c));
+    cS = r.findIndex(c => /saldo|balance/.test(c));
     cCar = r.findIndex(c => /cargo|debe|carrec|debit/.test(c)); cAb = r.findIndex(c => /abono|haber|abonament|credit/.test(c));
   } else { // sense capçalera: es dedueix pel contingut
     const mostra = M.filter(r => r.some(c => aDataISO(c))).slice(0, 30), nc = Math.max.apply(null, mostra.map(r => r.length).concat([0]));
@@ -592,12 +667,18 @@ function detecta(M) {
     let millor = 0; for (let j = 0; j < nc; j++) { const l = mostra.reduce((s, r) => s + (/[a-z]{3}/i.test(String(r[j] || '')) ? String(r[j]).length : 0), 0); if (l > millor) { millor = l; cC = j; } }
   }
   if (cD < 0 || (cI < 0 && cCar < 0)) return null;
-  const out = [];
+  const out = [], saldos = [];
   for (let i = ini; i < M.length; i++) { const r = M[i], data = aDataISO(r[cD]); if (!data) continue;
+    if (cS >= 0) { const sv = aImport(r[cS]); if (!isNaN(sv)) saldos.push({ data: data, saldo: sv }); }
     let imp = cI >= 0 ? aImport(r[cI]) : NaN;
     if (isNaN(imp) || cI < 0) { const car = cCar >= 0 ? aImport(r[cCar]) : NaN, ab = cAb >= 0 ? aImport(r[cAb]) : NaN; imp = (isNaN(ab) ? 0 : Math.abs(ab)) - (isNaN(car) ? 0 : Math.abs(car)); }
     if (!imp) continue;
     out.push({ data: data, concepte: String(cC >= 0 && r[cC] != null ? r[cC] : '').replace(/\s+/g, ' ').trim(), imp: Math.round(imp * 100) / 100 }); }
+  if (saldos.length) { // saldo després de l'últim moviment de l'extracte
+    const desc = saldos[0].data >= saldos[saldos.length - 1].data, max = saldos.reduce((a, x) => x.data > a ? x.data : a, '');
+    const dels = saldos.filter(x => x.data === max), ult = desc ? dels[0] : dels[dels.length - 1];
+    out.saldo = Math.round(ult.saldo * 100) / 100; out.dataSaldo = max;
+  }
   return out;
 }
 async function llegeixFitxer(f) {
@@ -611,12 +692,15 @@ async function llegeixFitxer(f) {
     const des = IMP.filter(x => x.imp < 0), ing = IMP.filter(x => x.imp > 0);
     pv.innerHTML = '<p style="font-size:14.5px"><b>' + IMP.length + ' moviments</b> del ' + diaCurt(IMP.map(x => x.data).sort()[0]) + ' al ' + diaCurt(IMP.map(x => x.data).sort().pop()) + '<br><span class="muted">' + des.length + ' despeses (' + eur(-des.reduce((s, x) => s + x.imp, 0)) + ') i ' + ing.length + ' ingressos (' + eur(ing.reduce((s, x) => s + x.imp, 0)) + ')</span></p>' +
       IMP.slice(0, 4).map(x => '<div class="row"><div class="mid"><b>' + esc(x.concepte || '(sense concepte)') + '</b><small>' + diaCurt(x.data) + '</small></div><div class="amt ' + (x.imp > 0 ? 'ok' : '') + '">' + eur(x.imp) + '</div></div>').join('') +
-      '<button class="btn" style="margin-top:14px" onclick="importa(this)">Importa\'ls</button>';
+      (V11() && IMP.saldo != null ? '<label class="chk" style="margin-top:14px"><input type="checkbox" id="isal"' + ((Date.parse(avuiLocal()) - Date.parse(IMP.dataSaldo)) / 864e5 <= 7 ? ' checked' : '') + '> Posa el saldo del banc a ' + eur(IMP.saldo) + ' (el de l\'extracte, ' + diaCurt(IMP.dataSaldo) + ')</label>' : '') +
+      '<p class="muted" style="font-size:13px">El que ja has apuntat a mà amb targeta, Bizum o transferència no es duplicarà.</p>' +
+      '<button class="btn" style="margin-top:6px" onclick="importa(this)">Importa\'ls</button>';
   } catch (e) { pv.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
 }
 async function importa(b) {
   b.disabled = true; b.textContent = 'Important…';
-  try { const r = await api('importarMoviments', [IMP]); tanca(); toast(r.importats + ' importats' + (r.duplicats ? ', ' + r.duplicats + ' ja hi eren' : ''), 4000); pinta(); }
+  const sal = $('#isal'), op = sal && sal.checked ? { saldo: IMP.saldo, dataSaldo: IMP.dataSaldo } : {};
+  try { const r = await api('importarMoviments', [IMP.slice(), op]); tanca(); toast(r.importats + ' importats' + (r.conciliats ? ', ' + r.conciliats + ' ja els havies apuntat' : '') + (r.duplicats ? ', ' + r.duplicats + ' ja hi eren' : ''), 5000); pinta(); }
   catch (e) { toast('Error: ' + e.message, 4000); b.disabled = false; b.textContent = 'Importa\'ls'; }
 }
 
