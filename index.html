@@ -140,7 +140,7 @@ const LS = {
   set(k, v) { try { localStorage.setItem('pp_' + k, JSON.stringify(v)); } catch (e) {} }
 };
 let CFG = LS.get('cfg', null), DD = LS.get('dades', null), CUA = LS.get('cua', []);
-let MES = null, VISTA = 'inici', INF = null, FILTRE = 'tots', carregant = false;
+let MES = null, VISTA = 'inici', INF = null, FILTRE = 'tots', carregant = false, ERR = '';
 const $ = (s, el) => (el || document).querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = new Intl.NumberFormat('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -178,8 +178,9 @@ async function api(fn, args, senseDades) {
 async function carrega() {
   if (!CFG) return;
   carregant = true; pinta();
+  ERR = '';
   try { if (CUA.length) await buidaCua(true); await api('ping'); }
-  catch (e) { if (!DD) toast('No puc connectar: ' + e.message, 4000); }
+  catch (e) { ERR = e.message || 'sense resposta'; }
   carregant = false; pinta();
 }
 async function buidaCua(silenci) {
@@ -203,7 +204,12 @@ async function fes(fn, args, okMsg) {
 function pinta() {
   const app = $('#app');
   if (!CFG) { app.innerHTML = vConnexio(); $('#nav').innerHTML = ''; return; }
-  if (!DD) { app.innerHTML = '<div class="empty" style="padding-top:40vh">Carregant…</div>'; pintaNav(); return; }
+  if (!DD) { $('#nav').innerHTML = '';
+    app.innerHTML = carregant || !ERR ? '<div class="empty" style="padding-top:40vh">Carregant…</div>' :
+      '<div style="padding-top:14vh"><div class="card glass"><h1 style="margin-bottom:8px">No puc connectar</h1><p class="muted">L\'app no arriba al teu full de Google. Normalment és perquè l\'adreça no és la bona (ha d\'acabar en <b>/exec</b>) o perquè l\'aplicació web no té accés per a «Qualsevol usuari».</p>' +
+      '<p class="muted" style="font-size:13px;word-break:break-all">Adreça: ' + esc(CFG.u) + '<br>Error: ' + esc(ERR) + '</p>' +
+      '<button class="btn" onclick="carrega()">Torna-ho a provar</button><button class="btn sec" style="margin-top:10px" onclick="CFG=null;pinta()">Canvia la connexió</button></div></div>';
+    return; }
   MES = MES || DD.mes;
   const titols = { inici: 'Hola, Pol', moviments: 'Moviments', estalvi: 'Estalvi', informe: 'Informe', mes: 'Més' };
   let h = '<div class="top"><h1>' + titols[VISTA] + '</h1>';
@@ -356,6 +362,7 @@ function vConnexio() {
 async function connecta() {
   const u = $('#cu').value.trim(), k = $('#ck').value.trim();
   if (!/^https:\/\//.test(u) || !k) return toast('Falten l\'adreça o la clau');
+  if (/\/dev$/.test(u)) return toast('Aquesta adreça acaba en /dev. Copia la que acaba en /exec.', 4500);
   CFG = { u: u, k: k };
   try { await api('ping'); LS.set('cfg', CFG); toast('Connectat ✓'); pinta(); }
   catch (e) { CFG = null; toast('No connecta: ' + e.message, 4000); }

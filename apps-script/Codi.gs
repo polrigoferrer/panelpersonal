@@ -6,6 +6,8 @@
 const VERSIO = '1.0';
 // Adreça on està publicada l'app (s'omple quan sapiguem on s'allotja).
 const APP_URL = 'https://polrigoferrer.github.io/panelpersonal/';
+// Enganxa aquí, entre les cometes, la "URL de la aplicación web" (acaba en /exec).
+const WEB_URL = '';
 
 const D = 'Despesa', I = 'Ingrés', T = 'Traspàs';
 const PER_CLASSIFICAR = 'Per classificar';
@@ -122,9 +124,10 @@ function instalar() {
 
 /** Després de publicar l'aplicació web: t'envia al correu l'enllaç per connectar el mòbil. */
 function enviarEnllac() {
-  const url = ScriptApp.getService().getUrl();
+  const url = String(WEB_URL || ScriptApp.getService().getUrl() || '').trim();
   const clau = PropertiesService.getScriptProperties().getProperty('CLAU');
-  if (!url || !clau) throw new Error('Primer executa "instalar" i publica l\'aplicació web.');
+  if (!clau) throw new Error('Primer executa "instalar".');
+  if (!/\/exec$/.test(url)) throw new Error('Falta l\'adreça de l\'aplicació web. Copia-la a Implementar > Gestionar implementaciones i enganxa-la a WEB_URL (línia 10). Ha d\'acabar en /exec.');
   const enllac = APP_URL + '#u=' + encodeURIComponent(url) + '&k=' + clau;
   MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: 'Panell Personal: connecta el mòbil',
     htmlBody: '<p>Obre aquest enllaç des del Chrome del mòbil per connectar l\'app:</p><p><a href="' + enllac + '">Connectar el Panell Personal</a></p>' +
