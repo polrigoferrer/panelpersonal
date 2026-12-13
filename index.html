@@ -238,7 +238,14 @@ function pintaNav() {
     '<button class="fab" onclick="obreMoviment()" aria-label="Afegeix despesa">+</button>' + b('estalvi', '🎯', 'Estalvi') + b('informe', '📊', 'Informe') + '</div>';
 }
 /* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
-let FULL = false, POPS = 0;
+let FULL = false, POPS = 0, SWR = null;
+const APP_VERSIO = '1.1.1';
+async function actualitzaApp() {
+  toast('Buscant la versió nova…', 4000);
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
+    if (SWR) await SWR.update().catch(() => {}); } catch (e) {}
+  location.reload();
+}
 function ves(v) {
   const abans = VISTA; VISTA = v;
   if (abans === 'inici' && v !== 'inici') history.pushState({ v: 1 }, '');
@@ -405,7 +412,8 @@ function vMes() {
     (DD.urlFull ? it('📗', 'Obre el full de càlcul', 'Totes les teves dades a Google Sheets', 'window.open(DD.urlFull,\'_blank\')') : '') + '</div>' +
     '<div class="card glass"><h2>Aspecte</h2><div class="seg">' + [['clar', '☀️ Clar'], ['fosc', '🌙 Fosc'], ['auto', 'Automàtic']].map(x => '<button class="' + (t === x[0] ? 'on' : '') + '" onclick="tema(\'' + x[0] + '\');pinta()">' + x[1] + '</button>').join('') + '</div></div>' +
     '<div class="card glass">' + it('🔌', 'Connexió', 'Canvia l\'adreça o la clau del teu full', 'CFG=null;pinta()') + '</div>' +
-    '<div class="empty">Panell Personal · versió ' + esc(DD.versio || '') + '</div>';
+    '<div class="card glass">' + it('🔄', 'Actualitza l\'app', 'Torna a baixar l\'última versió', 'actualitzaApp()') + '</div>' +
+    '<div class="empty">Panell Personal · app ' + APP_VERSIO + ' · dades ' + esc(DD.versio || '') + '</div>';
 }
 function vConnexio() {
   const c = LS.get('cfg', {}) || {};
@@ -712,7 +720,13 @@ async function importa(b) {
   pinta();
   if (CFG && DD && (v === 'despesa' || v === 'veu')) obreMoviment(null, v === 'veu');
   carrega();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    // Quan hi ha una versió nova de l'app, es carrega sola (un sol cop).
+    const tenia = !!navigator.serviceWorker.controller; let recarregat = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tenia && !recarregat && !FULL) { recarregat = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { SWR = r; r.update().catch(() => {}); }).catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && SWR) SWR.update().catch(() => {}); });
+  }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && CFG && Date.now() - (carrega.t || 0) > 60000) { carrega.t = Date.now(); buidaCua(true).then(() => api('ping')).then(pinta).catch(() => {}); } });
 })();
 </script>
