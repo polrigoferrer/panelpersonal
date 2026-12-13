@@ -1,0 +1,632 @@
+/**
+ * PANELL PERSONAL · Fase 1: Finances
+ * Part interna (Google Apps Script). Les dades viuen en aquest mateix full de càlcul.
+ * Primera vegada: executa la funció "instalar" des de l'editor.
+ */
+const VERSIO = '1.0';
+// Adreça on està publicada l'app (s'omple quan sapiguem on s'allotja).
+const APP_URL = 'https://polrigoferrer.github.io/panelpersonal/';
+
+const D = 'Despesa', I = 'Ingrés', T = 'Traspàs';
+const PER_CLASSIFICAR = 'Per classificar';
+const RETIRADA = 'Retirada d\'efectiu';
+
+const PESTANYES = {
+  Moviments: ['ID', 'Data', 'Tipus', 'Import', 'Categoria', 'Concepte', 'Mètode', 'Origen', 'Nota', 'Creat', 'Empremta'],
+  Categories: ['Nom', 'Tipus', 'Pressupost', 'Icona', 'Paraules clau', 'Setmanal'],
+  Comptes: ['Nom', 'Tipus', 'Saldo', 'Actualitzat'],
+  Saldos: ['Data', 'Compte', 'Saldo'],
+  Objectius: ['ID', 'Nom', 'Meta', 'Estalviat', 'Data límit', 'Icona', 'Nota', 'Creat'],
+  Aportacions: ['Data', 'ObjectiuID', 'Import', 'Nota'],
+  Fixos: ['ID', 'Nom', 'Tipus', 'Import', 'Dia', 'Categoria', 'Actiu'],
+  Informes: ['Mes', 'Generat', 'Puntuació', 'Ingressos', 'Despeses', 'Estalvi', 'Consells'],
+  Config: ['Clau', 'Valor']
+};
+const EDITABLES = { Categories: 'Nom', Comptes: 'Nom', Objectius: 'ID', Fixos: 'ID' };
+const NUMERIQUES = ['Import', 'Pressupost', 'Saldo', 'Meta', 'Estalviat', 'Dia'];
+const DATES = ['Data', 'Data límit', 'Actualitzat', 'Creat'];
+
+// Nom, tipus, pressupost, icona, paraules clau, compta per al límit setmanal
+const CATEGORIES_INICIALS = [
+  ['Supermercat', D, '', '🛒', 'mercadona, carrefour, lidl, aldi, dia , consum, bonpreu, bon preu, caprabo, eroski, condis, alcampo, esclat, supermerc, fruiteria, forn, pa ', 'sí'],
+  ['Restaurants i bars', D, '', '🍽️', 'restaur, bar , cafe, cafeteria, glovo, just eat, uber eats, mcdonald, burger, pizz, kebab, sushi, cervesa, canya, dinar, sopar, esmorzar, vermut, entrepa, menu', 'sí'],
+  ['Transport', D, '', '🚌', 'renfe, rodalies, tmb, metro, fgc, gasolin, benzin, repsol, cepsa, galp, shell, parking, parquing, aparcament, uber, cabify, taxi, peatge, autopist, bicing, bus ', 'sí'],
+  ['Habitatge', D, '', '🏠', 'lloguer, alquiler, comunitat, hipoteca', 'no'],
+  ['Subministraments', D, '', '💡', 'endesa, iberdrola, naturgy, aigues, aguas, movistar, vodafone, orange, digi, fibra, yoigo, o2 , pepephone, holaluz', 'no'],
+  ['Compres', D, '', '🛍️', 'amazon, zara, decathlon, ikea, aliexpress, corte ingles, mediamarkt, primark, mango, shein, roba, sabates', 'sí'],
+  ['Oci', D, '', '🎉', 'cine, cinema, entrades, ticketmaster, steam, playstation, discoteca, concert, festa, copes', 'sí'],
+  ['Subscripcions', D, '', '🔁', 'spotify, netflix, hbo, disney, prime video, youtube, icloud, google one, chatgpt, claude, dazn', 'no'],
+  ['Salut', D, '', '💊', 'farmac, dentista, clinica, mutua, optica, fisio, hospital, metge', 'sí'],
+  ['Esport', D, '', '🏋️', 'gimnas, gym, padel, crossfit, piscina', 'sí'],
+  ['Formació', D, '', '📚', 'curs, universi, academia, llibreria, libreria, llibre, udemy', 'sí'],
+  ['Viatges', D, '', '✈️', 'booking, vueling, ryanair, airbnb, hotel, iberia, easyjet', 'no'],
+  ['Regals', D, '', '🎁', 'regal', 'sí'],
+  ['Cura personal', D, '', '💈', 'perruqu, barber, tabac, estanc', 'sí'],
+  ['Impostos i comissions', D, '', '🏛️', 'comissio, comision, hisenda, hacienda, agencia tributaria, impost, taxa ', 'no'],
+  ['Altres despeses', D, '', '📦', '', 'sí'],
+  [PER_CLASSIFICAR, D, '', '❓', '', 'sí'],
+  ['Nòmina', I, '', '💼', 'nomina, salari, sou ', ''],
+  ['Ingressos extra', I, '', '✨', '', ''],
+  ['Altres ingressos', I, '', '💶', '', ''],
+  [RETIRADA, T, '', '🏧', 'caixer, cajero, reintegr, retirada efectiu, disposicio efectiu, reint.', ''],
+  ['Traspàs entre comptes', T, '', '🔄', 'traspas', '']
+];
+
+/* ───────────────────────── Entrada de l'app ───────────────────────── */
+
+const API = {
+  getDades: getDades, getInforme: getInforme, guardarMoviment: guardarMoviment, esborrarMoviment: esborrarMoviment,
+  sincronitza: sincronitza, guardarFila: guardarFila, esborrarFila: esborrarFila, aportar: aportar,
+  guardarConfig: guardarConfig, importarMoviments: importarMoviments, enviarInforme: enviarInforme, ping: function () { return VERSIO; }
+};
+
+function doPost(e) {
+  let out;
+  try {
+    const req = JSON.parse(e.postData.contents);
+    const clau = PropertiesService.getScriptProperties().getProperty('CLAU');
+    if (!clau || String(req.k) !== clau) throw new Error('Clau incorrecta');
+    const fn = API[req.fn];
+    if (!fn) throw new Error('Funció desconeguda');
+    out = { ok: true, data: fn.apply(null, req.args || []) };
+    if (req.mes) out.dades = getDades(req.mes);
+  } catch (err) {
+    out = { ok: false, error: String((err && err.message) || err) };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  return ContentService.createTextOutput('Panell Personal ' + VERSIO + ': connexió correcta.');
+}
+
+/* ───────────────────────── Instal·lació ───────────────────────── */
+
+/** Executar un cop des de l'editor. Crea les pestanyes que faltin. Es pot repetir sense perdre dades. */
+function instalar() {
+  const ss = ss_();
+  try { ss.setSpreadsheetTimeZone('Europe/Madrid'); } catch (err) {}
+  Object.keys(PESTANYES).forEach(function (nom) {
+    let sh = ss.getSheetByName(nom);
+    if (!sh) sh = ss.insertSheet(nom);
+    const cap = PESTANYES[nom];
+    if (sh.getLastRow() === 0) {
+      sh.getRange(1, 1, 1, cap.length).setValues([cap]).setFontWeight('bold').setBackground('#4f46e5').setFontColor('#ffffff');
+      sh.setFrozenRows(1);
+    }
+  });
+  const cats = ss.getSheetByName('Categories');
+  if (cats.getLastRow() < 2) cats.getRange(2, 1, CATEGORIES_INICIALS.length, 6).setValues(CATEGORIES_INICIALS);
+  const ctes = ss.getSheetByName('Comptes');
+  if (ctes.getLastRow() < 2) ctes.getRange(2, 1, 2, 4).setValues([
+    ['imagin', 'Corrent', 0, new Date()], ['Estalvis en efectiu', 'Estalvi', 0, new Date()]]);
+  const cfg = ss.getSheetByName('Config');
+  if (cfg.getLastRow() < 2) cfg.getRange(2, 1, 3, 2).setValues([
+    ['limit_setmanal', 0], ['ingres_mensual_previst', 0], ['objectiu_estalvi_mensual', 0]]);
+  ss.getSheetByName('Moviments').getRange('B:B').setNumberFormat('dd/mm/yyyy');
+  ss.getSheetByName('Moviments').getRange('D:D').setNumberFormat('#,##0.00');
+  ['Hoja 1', 'Hoja1', 'Sheet1', 'Full 1', 'Full1'].forEach(function (n) {
+    const buida = ss.getSheetByName(n);
+    if (buida && buida.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(buida);
+  });
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('CLAU')) props.setProperty('CLAU', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 40));
+  // Cada matinada: reclassifica el que ha quedat pendent i, el dia 1, desa l'informe del mes anterior.
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'tascaDiaria') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('tascaDiaria').timeBased().everyDays(1).atHour(5).create();
+  Logger.log('Instal·lació completada.');
+  return 'ok';
+}
+
+/** Després de publicar l'aplicació web: t'envia al correu l'enllaç per connectar el mòbil. */
+function enviarEnllac() {
+  const url = ScriptApp.getService().getUrl();
+  const clau = PropertiesService.getScriptProperties().getProperty('CLAU');
+  if (!url || !clau) throw new Error('Primer executa "instalar" i publica l\'aplicació web.');
+  const enllac = APP_URL + '#u=' + encodeURIComponent(url) + '&k=' + clau;
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), subject: 'Panell Personal: connecta el mòbil',
+    htmlBody: '<p>Obre aquest enllaç des del Chrome del mòbil per connectar l\'app:</p><p><a href="' + enllac + '">Connectar el Panell Personal</a></p>' +
+      '<p>Si te la demana a mà:<br>Adreça: ' + url + '<br>Clau: ' + clau + '</p><p>No reenviïs aquest correu: la clau dona accés a les teves dades.</p>' });
+  Logger.log('Enllaç enviat al teu correu.');
+}
+
+/* ───────────────────────── Utilitats ───────────────────────── */
+
+function ss_() { return SpreadsheetApp.getActiveSpreadsheet(); }
+function tz_() { return ss_().getSpreadsheetTimeZone() || 'Europe/Madrid'; }
+function ymd_(d) {
+  if (!d) return '';
+  if (d instanceof Date) return Utilities.formatDate(d, tz_(), 'yyyy-MM-dd');
+  return String(d).slice(0, 10);
+}
+function avui_() { return ymd_(new Date()); }
+function aData_(s) {
+  if (!s) return '';
+  const p = String(s).slice(0, 10).split('-');
+  return new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]), 12, 0, 0);
+}
+function sumaDies_(ymd, n) {
+  const p = ymd.split('-'), d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) + n));
+  return d.toISOString().slice(0, 10);
+}
+function dilluns_(ymd) {
+  const p = ymd.split('-'), dow = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]))).getUTCDay();
+  return sumaDies_(ymd, -((dow + 6) % 7));
+}
+function num_(v) {
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v == null ? '' : v).replace(/\s|€/g, '').replace(',', '.'));
+  return isNaN(n) ? 0 : n;
+}
+function r2_(n) { return Math.round(n * 100) / 100; }
+function id_() { return Utilities.getUuid().slice(0, 8); }
+function mesAnterior_(mes, n) {
+  const p = mes.split('-'), d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1 - (n === undefined ? 1 : n), 1));
+  return d.toISOString().slice(0, 7);
+}
+function diesDelMes_(mes) { const p = mes.split('-'); return new Date(Date.UTC(Number(p[0]), Number(p[1]), 0)).getUTCDate(); }
+function net_(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+function eur_(n) { return r2_(n).toFixed(2).replace('.', ',') + ' €'; }
+function esNo_(v) { return net_(v).trim() === 'no'; }
+
+function llegir_(pestanya) {
+  const sh = ss_().getSheetByName(pestanya);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getDataRange().getValues(), cap = v[0], out = [];
+  for (let i = 1; i < v.length; i++) {
+    if (v[i].join('') === '') continue;
+    const o = { _fila: i + 1 };
+    cap.forEach(function (k, j) { o[k] = v[i][j]; });
+    out.push(o);
+  }
+  return out;
+}
+function ambBloqueig_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function movs_() {
+  return llegir_('Moviments').map(function (r) {
+    return { id: String(r['ID']), data: ymd_(r['Data']), tipus: String(r['Tipus']), imp: Math.abs(num_(r['Import'])),
+      cat: String(r['Categoria']), concepte: String(r['Concepte']), metode: String(r['Mètode']),
+      origen: String(r['Origen']), nota: String(r['Nota']), empremta: String(r['Empremta']), _fila: r._fila };
+  });
+}
+function cats_() {
+  return llegir_('Categories').map(function (r) {
+    return { Nom: String(r['Nom']), Tipus: String(r['Tipus'] || D), Pressupost: num_(r['Pressupost']),
+      Icona: String(r['Icona'] || ''), 'Paraules clau': String(r['Paraules clau'] || ''), Setmanal: esNo_(r['Setmanal']) ? 'no' : 'sí' };
+  });
+}
+function fixos_() {
+  return llegir_('Fixos').map(function (r) {
+    return { ID: String(r['ID']), Nom: String(r['Nom']), Tipus: String(r['Tipus'] || D), Import: num_(r['Import']),
+      Dia: num_(r['Dia']) || 1, Categoria: String(r['Categoria'] || ''), Actiu: esNo_(r['Actiu']) ? 'no' : 'sí' };
+  });
+}
+function comptes_() {
+  return llegir_('Comptes').map(function (r) {
+    return { Nom: String(r['Nom']), Tipus: String(r['Tipus'] || ''), Saldo: num_(r['Saldo']), Actualitzat: ymd_(r['Actualitzat']) };
+  });
+}
+function objectius_() {
+  return llegir_('Objectius').map(function (r) {
+    return { ID: String(r['ID']), Nom: String(r['Nom']), Meta: num_(r['Meta']), Estalviat: num_(r['Estalviat']),
+      'Data límit': ymd_(r['Data límit']), Icona: String(r['Icona'] || '🎯'), Nota: String(r['Nota'] || '') };
+  });
+}
+function config_() {
+  const o = {};
+  llegir_('Config').forEach(function (r) { o[String(r['Clau'])] = r['Valor']; });
+  return o;
+}
+
+/* ───────────────────────── Càlculs (funcions pures) ───────────────────────── */
+
+function resumMes_(movs, mes, cats) {
+  const delMes = movs.filter(function (m) { return m.data.slice(0, 7) === mes; });
+  const info = {}; cats.forEach(function (c) { info[c.Nom] = c; });
+  let ingressos = 0, despeses = 0, efectiu = 0, retirades = 0, perClassificar = 0;
+  const perCat = {}, perMetode = {};
+  delMes.forEach(function (m) {
+    if (m.tipus === I) ingressos += m.imp;
+    else if (m.tipus === D) {
+      despeses += m.imp;
+      perCat[m.cat] = (perCat[m.cat] || 0) + m.imp;
+      const met = m.metode || 'Banc';
+      perMetode[met] = r2_((perMetode[met] || 0) + m.imp);
+      if (met === 'Efectiu') efectiu += m.imp;
+      if (m.cat === PER_CLASSIFICAR || !m.cat) perClassificar++;
+    } else if (m.tipus === T && m.cat === RETIRADA) retirades += m.imp;
+  });
+  const noms = Object.keys(perCat);
+  cats.forEach(function (c) { if (c.Tipus === D && c.Pressupost > 0 && noms.indexOf(c.Nom) < 0) noms.push(c.Nom); });
+  const perCategoria = noms.map(function (n) {
+    const c = info[n] || {};
+    return { nom: n || 'Sense categoria', total: r2_(perCat[n] || 0), pressupost: c.Pressupost || 0, icona: c.Icona || '📦' };
+  }).sort(function (a, b) { return b.total - a.total; });
+  const majors = delMes.filter(function (m) { return m.tipus === D; })
+    .sort(function (a, b) { return b.imp - a.imp; }).slice(0, 5)
+    .map(function (m) { return { data: m.data, concepte: m.concepte || m.cat, imp: m.imp, cat: m.cat }; });
+  return { mes: mes, ingressos: r2_(ingressos), despeses: r2_(despeses), estalvi: r2_(ingressos - despeses),
+    taxaEstalvi: ingressos > 0 ? Math.round((ingressos - despeses) / ingressos * 100) : null,
+    efectiu: r2_(efectiu), retirades: r2_(retirades), perCategoria: perCategoria, perMetode: perMetode,
+    majors: majors, nMoviments: delMes.length, perClassificar: perClassificar };
+}
+
+/** Quant queda per gastar aquesta setmana (de dilluns a diumenge). */
+function setmana_(movs, cats, cfg, avui) {
+  const inici = dilluns_(avui), fi = sumaDies_(inici, 6);
+  const fora = {}; cats.forEach(function (c) { if (c.Setmanal === 'no') fora[c.Nom] = 1; });
+  let gastat = 0;
+  const perDia = [0, 0, 0, 0, 0, 0, 0];
+  movs.forEach(function (m) {
+    if (m.tipus !== D || m.data < inici || m.data > fi || fora[m.cat]) return;
+    gastat += m.imp;
+    perDia[Math.round((Date.parse(m.data) - Date.parse(inici)) / 86400000)] += m.imp;
+  });
+  const limit = num_(cfg.limit_setmanal);
+  const diesQueden = Math.round((Date.parse(fi) - Date.parse(avui)) / 86400000) + 1;
+  return { inici: inici, fi: fi, limit: limit, gastat: r2_(gastat), queda: r2_(limit - gastat), diesQueden: diesQueden,
+    perDia: perDia.map(r2_), perDiaQueda: limit > 0 ? r2_(Math.max(0, limit - gastat) / diesQueden) : 0 };
+}
+
+function previsio_(res, fixos, cfg, avui) {
+  const dia = Number(avui.slice(8, 10)), dies = diesDelMes_(res.mes), queden = dies - dia;
+  let fixosPend = 0, fixosPassats = 0, ingPend = 0;
+  const pendents = [];
+  fixos.forEach(function (f) {
+    if (f.Actiu === 'no') return;
+    const d = Math.min(f.Dia, dies);
+    if (f.Tipus === I) { if (d > dia) ingPend += f.Import; return; }
+    if (d > dia) { fixosPend += f.Import; pendents.push({ nom: f.Nom, imp: f.Import, dia: d }); }
+    else fixosPassats += f.Import;
+  });
+  const variable = Math.max(0, res.despeses - fixosPassats);
+  const ritme = dia > 0 ? variable / dia : 0;
+  const despPrev = res.despeses + ritme * queden + fixosPend;
+  const ingPrev = Math.max(res.ingressos + ingPend, num_(cfg.ingres_mensual_previst));
+  const objectiu = num_(cfg.objectiu_estalvi_mensual);
+  const lliure = ingPrev - objectiu - res.despeses - fixosPend;
+  return { dia: dia, diesMes: dies, queden: queden, ritmeDiari: r2_(ritme), despesesPrevistes: r2_(despPrev),
+    ingressosPrevistos: r2_(ingPrev), estalviPrevist: r2_(ingPrev - despPrev), objectiuEstalvi: objectiu,
+    fixosPendents: r2_(fixosPend), pendents: pendents.sort(function (a, b) { return a.dia - b.dia; }),
+    disponible: r2_(lliure), disponibleDia: r2_(lliure / Math.max(1, queden + 1)) };
+}
+
+function historial_(movs, mes, n) {
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const m = mesAnterior_(mes, i);
+    let ing = 0, des = 0;
+    movs.forEach(function (x) {
+      if (x.data.slice(0, 7) !== m) return;
+      if (x.tipus === I) ing += x.imp; else if (x.tipus === D) des += x.imp;
+    });
+    out.push({ mes: m, ingressos: r2_(ing), despeses: r2_(des) });
+  }
+  return out;
+}
+
+/** Informe mensual: xifres, puntuació de salut econòmica (0-100) i consells. */
+function informe_(movs, mes, cats, comptes, objectius, cfg, avui) {
+  const res = resumMes_(movs, mes, cats), ant = resumMes_(movs, mesAnterior_(mes), cats);
+  const consells = [], encerts = [];
+  let punts = 0;
+
+  // 1. Taxa d'estalvi (40 punts)
+  if (res.ingressos > 0) {
+    const t = res.taxaEstalvi;
+    punts += t >= 20 ? 40 : t >= 10 ? 30 : t >= 0 ? 15 : 0;
+    if (t < 0) consells.push('Has gastat ' + eur_(-res.estalvi) + ' més del que has ingressat. Revisa les tres categories més altes i posa\'ls un límit per al mes que ve.');
+    else if (t < 10) consells.push('Has estalviat el ' + t + ' % dels ingressos. Un bon primer objectiu és arribar al 10 %: serien ' + eur_(res.ingressos * 0.1 - res.estalvi) + ' més al mes.');
+    else if (t < 20) consells.push('Has estalviat el ' + t + ' %. Vas bé: el següent esglaó és el 20 %. Prova d\'apartar l\'estalvi el mateix dia que cobres.');
+    else encerts.push('Has estalviat el ' + t + ' % dels ingressos, per sobre del 20 % recomanat.');
+  } else if (res.despeses > 0 && !(mes === avui.slice(0, 7) && num_(cfg.ingres_mensual_previst) > 0)) {
+    consells.push('Aquest mes no hi ha ingressos registrats. Importa els moviments d\'imagin o apunta la nòmina perquè l\'informe sigui complet.');
+  }
+
+  // 2. Pressupostos (20 punts)
+  const ambPres = res.perCategoria.filter(function (c) { return c.pressupost > 0; });
+  if (ambPres.length) {
+    const passades = ambPres.filter(function (c) { return c.total > c.pressupost; });
+    punts += Math.round(20 * (ambPres.length - passades.length) / ambPres.length);
+    passades.forEach(function (c) {
+      consells.push('T\'has passat a ' + c.nom + ': ' + eur_(c.total) + ' de ' + eur_(c.pressupost) + ' (' + eur_(c.total - c.pressupost) + ' de més).');
+    });
+    if (!passades.length) encerts.push('Has respectat tots els pressupostos.');
+  } else if (res.perCategoria.length) {
+    const top = res.perCategoria.slice(0, 3).map(function (c) { return c.nom; }).join(', ');
+    consells.push('Encara no tens límits per categoria. Comença per les més altes (' + top + ') des de Més > Categories i límits.');
+  }
+
+  // 3. Coixí d'emergència (20 punts)
+  const h = historial_(movs, mes, 3).filter(function (x) { return x.despeses > 0; });
+  const despMitjana = h.length ? h.reduce(function (s, x) { return s + x.despeses; }, 0) / h.length : 0;
+  const coixi = comptes.reduce(function (s, c) { return s + c.Saldo; }, 0);
+  const mesos = despMitjana > 0 ? coixi / despMitjana : 0;
+  if (despMitjana > 0 && coixi > 0) {
+    punts += mesos >= 6 ? 20 : mesos >= 3 ? 15 : mesos >= 1 ? 8 : 3;
+    const txt = mesos.toFixed(1).replace('.', ',');
+    if (mesos < 3) consells.push('El teu coixí cobreix ' + txt + ' mesos de despeses. El recomanable són 3 com a mínim (' + eur_(despMitjana * 3) + '), i 6 si has de ser autònom.');
+    else if (mesos < 6) consells.push('El teu coixí cobreix ' + txt + ' mesos de despeses. Com a autònom convé arribar a 6 mesos (' + eur_(despMitjana * 6) + ') perquè els ingressos seran irregulars.');
+    else encerts.push('El teu coixí cobreix més de 6 mesos de despeses.');
+  } else if (despMitjana > 0) {
+    consells.push('Actualitza els saldos a Estalvi per saber quants mesos de despeses tens coberts.');
+  }
+  const enEfectiu = comptes.filter(function (c) { return c.Saldo >= 1000 && /efectiu/.test(net_(c.Nom) + net_(c.Tipus)); })[0];
+  if (enEfectiu) consells.push('Tens ' + eur_(enEfectiu.Saldo) + ' estalviats en efectiu. En un compte remunerat estarien més segurs i et donarien interessos.');
+
+  // 4. Constància i objectius (20 punts)
+  const diesAmbApunt = {};
+  movs.forEach(function (m) { if (m.data.slice(0, 7) === mes && m.origen === 'App') diesAmbApunt[m.data] = 1; });
+  punts += Math.min(10, Object.keys(diesAmbApunt).length);
+  if (objectius.length) punts += 10;
+  else consells.push('Crea almenys un objectiu d\'estalvi (per exemple, el coixí per començar com a autònom). Estalviar amb una meta concreta funciona millor.');
+  objectius.forEach(function (o) {
+    if (!(o.Meta > 0) || o.Estalviat >= o.Meta || !o['Data límit']) return;
+    const f = o['Data límit'], mesosRest = (Number(f.slice(0, 4)) - Number(avui.slice(0, 4))) * 12 + Number(f.slice(5, 7)) - Number(avui.slice(5, 7));
+    const falta = o.Meta - o.Estalviat;
+    if (mesosRest <= 0) consells.push('L\'objectiu "' + o.Nom + '" ha arribat a la data i hi falten ' + eur_(falta) + '. Canvia la data o la quantitat.');
+    else consells.push('Per arribar a "' + o.Nom + '" a temps has d\'apartar ' + eur_(falta / mesosRest) + ' al mes durant ' + mesosRest + (mesosRest === 1 ? ' mes.' : ' mesos.'));
+  });
+
+  // Comparació amb el mes anterior
+  if (ant.despeses > 0) {
+    const antCat = {}; ant.perCategoria.forEach(function (c) { antCat[c.nom] = c.total; });
+    res.perCategoria.filter(function (c) {
+      const a = antCat[c.nom] || 0;
+      return a > 0 && c.total - a > 30 && c.total > a * 1.25;
+    }).slice(0, 3).forEach(function (c) {
+      consells.push(c.nom + ' ha pujat de ' + eur_(antCat[c.nom]) + ' a ' + eur_(c.total) + ' respecte al mes anterior.');
+    });
+    if (res.despeses < ant.despeses * 0.95) encerts.push('Has gastat ' + eur_(ant.despeses - res.despeses) + ' menys que el mes anterior.');
+  }
+
+  // Efectiu
+  if (res.retirades > res.efectiu + 20) {
+    consells.push('Has tret ' + eur_(res.retirades) + ' del caixer i n\'has apuntat ' + eur_(res.efectiu) + ' en efectiu. Hi ha ' + eur_(res.retirades - res.efectiu) + ' sense apuntar (o encara són a la cartera).');
+  }
+  if (res.perClassificar > 0) consells.push('Tens ' + res.perClassificar + (res.perClassificar === 1 ? ' despesa' : ' despeses') + ' per classificar. Posa\'ls categoria perquè l\'informe sigui precís.');
+  const rest = res.perCategoria.filter(function (c) { return c.nom === 'Restaurants i bars'; })[0];
+  if (rest && res.despeses > 0 && rest.total / res.despeses > 0.15) {
+    consells.push('Restaurants i bars suposa el ' + Math.round(rest.total / res.despeses * 100) + ' % de la despesa (' + eur_(rest.total) + '). És la categoria on acostuma a ser més fàcil retallar.');
+  }
+  if (!consells.length && res.nMoviments) consells.push('Bon mes. Mantén el ritme i puja una mica l\'aportació als teus objectius.');
+  if (!res.nMoviments) consells.push('No hi ha moviments aquest mes. Apunta les despeses o importa l\'extracte del banc.');
+
+  return { mes: mes, resum: res, anterior: { ingressos: ant.ingressos, despeses: ant.despeses, estalvi: ant.estalvi },
+    puntuacio: res.nMoviments ? Math.min(100, punts) : null, mesosCoixi: r2_(mesos), consells: consells, encerts: encerts };
+}
+
+/** Assigna tipus i categoria a partir de les paraules clau. signe < 0 = despesa. */
+function categoritzar_(concepte, signe, cats, perDefecte) {
+  const text = ' ' + net_(concepte) + ' ';
+  const tipusSigne = signe < 0 ? D : I;
+  let millor = null;
+  cats.forEach(function (c) {
+    if (c.Tipus !== T && c.Tipus !== tipusSigne) return;
+    String(c['Paraules clau']).split(',').forEach(function (p) {
+      const k = net_(p).replace(/^\s+/, '');
+      if (k.replace(/\s/g, '').length < 2) return;
+      if (text.indexOf(k) >= 0 && (!millor || k.length > millor.k.length)) millor = { c: c, k: k };
+    });
+  });
+  if (millor) return { tipus: millor.c.Tipus, cat: millor.c.Nom };
+  return { tipus: tipusSigne, cat: tipusSigne === D ? (perDefecte || 'Altres despeses') : 'Altres ingressos' };
+}
+
+/* ───────────────────────── Funcions que crida l'app ───────────────────────── */
+
+function getDades(mes) {
+  const avui = avui_();
+  mes = mes || avui.slice(0, 7);
+  const movs = movs_(), cats = cats_(), fixos = fixos_(), cfg = config_();
+  const res = resumMes_(movs, mes, cats);
+  return {
+    versio: VERSIO, avui: avui, mes: mes, resum: res,
+    previsio: mes === avui.slice(0, 7) ? previsio_(res, fixos, cfg, avui) : null,
+    setmana: setmana_(movs, cats, cfg, avui),
+    historial: historial_(movs, mes, 6),
+    moviments: movs.filter(function (m) { return m.data.slice(0, 7) === mes; })
+      .sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : b._fila - a._fila; })
+      .map(function (m) { return { id: m.id, data: m.data, tipus: m.tipus, imp: m.imp, cat: m.cat, concepte: m.concepte, metode: m.metode, origen: m.origen, nota: m.nota }; }),
+    categories: cats, fixos: fixos, comptes: comptes_(), objectius: objectius_(), config: cfg, urlFull: ss_().getUrl()
+  };
+}
+
+function getInforme(mes) {
+  const avui = avui_();
+  return informe_(movs_(), mes || avui.slice(0, 7), cats_(), comptes_(), objectius_(), config_(), avui);
+}
+
+function guardarMoviment_(sh, existents, cats, m) {
+  const imp = Math.abs(num_(m.imp));
+  if (!imp) throw new Error('Falta l\'import');
+  const data = aData_(m.data || avui_());
+  let tipus = m.tipus || D, cat = m.cat || '';
+  if (!cat) { // sense categoria (per exemple, apuntat per veu): s'intenta deduir del concepte
+    const c = categoritzar_(m.concepte, tipus === I ? 1 : -1, cats, PER_CLASSIFICAR);
+    cat = c.cat; if (c.tipus === T) tipus = T;
+  }
+  const f = m.id ? existents[String(m.id)] : null;
+  if (f) {
+    if (m.nou) return m.id; // ja s'havia desat (reintent de sincronització)
+    sh.getRange(f, 2, 1, 6).setValues([[data, tipus, imp, cat, m.concepte || '', m.metode || '']]);
+    sh.getRange(f, 9).setValue(m.nota || '');
+    return m.id;
+  }
+  const id = m.id ? String(m.id) : id_();
+  sh.appendRow([id, data, tipus, imp, cat, m.concepte || '', m.metode || 'Efectiu', 'App', m.nota || '', new Date(), '']);
+  return id;
+}
+
+/** Crea o actualitza un moviment. m = {id?, nou?, data, tipus, imp, cat, concepte, metode, nota, apren?} */
+function guardarMoviment(m) { return sincronitza([m])[0]; }
+
+/** Desa una llista de moviments (cua del mòbil quan no hi havia cobertura). No duplica. */
+function sincronitza(llista) {
+  return ambBloqueig_(function () {
+    const sh = ss_().getSheetByName('Moviments'), cats = cats_(), existents = {};
+    movs_().forEach(function (x) { existents[x.id] = x._fila; });
+    return (llista || []).map(function (m) {
+      const id = guardarMoviment_(sh, existents, cats, m);
+      if (!existents[id]) existents[id] = sh.getLastRow();
+      if (m.apren && m.cat && m.concepte) aprendre_(m.concepte, m.cat, cats);
+      return id;
+    });
+  });
+}
+
+/** Quan classifiques una despesa a mà, el concepte queda com a paraula clau de la categoria. */
+function aprendre_(concepte, cat, cats) {
+  const k = net_(concepte).replace(/[,;]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (k.length < 3 || k.length > 30 || cat === PER_CLASSIFICAR) return;
+  const sh = ss_().getSheetByName('Categories');
+  llegir_('Categories').forEach(function (r) {
+    if (String(r['Nom']) !== cat) return;
+    const actuals = String(r['Paraules clau'] || '');
+    if (categoritzar_(k, -1, cats.filter(function (c) { return c.Nom === cat; }), '').cat === cat) return;
+    sh.getRange(r._fila, 5).setValue(actuals ? actuals + ', ' + k : k);
+  });
+}
+
+function esborrarMoviment(id) {
+  return ambBloqueig_(function () {
+    const f = movs_().filter(function (x) { return x.id === String(id); })[0];
+    if (f) ss_().getSheetByName('Moviments').deleteRow(f._fila);
+    return true;
+  });
+}
+
+/** Crea o actualitza una fila de Categories, Comptes, Objectius o Fixos. clauOriginal permet canviar el nom. */
+function guardarFila(pestanya, obj, clauOriginal) {
+  const colClau = EDITABLES[pestanya];
+  if (!colClau) throw new Error('Pestanya no editable');
+  return ambBloqueig_(function () {
+    const sh = ss_().getSheetByName(pestanya), cap = PESTANYES[pestanya];
+    if (colClau === 'ID' && !obj.ID) obj.ID = id_();
+    if (!String(obj[colClau] || '').trim()) throw new Error('Falta el nom');
+    const clau = String(clauOriginal || obj[colClau]);
+    const existent = llegir_(pestanya).filter(function (r) { return String(r[colClau]) === clau; })[0];
+    if (pestanya === 'Comptes') {
+      obj.Actualitzat = avui_();
+      if (!existent || num_(existent.Saldo) !== num_(obj.Saldo)) ss_().getSheetByName('Saldos').appendRow([new Date(), obj.Nom, num_(obj.Saldo)]);
+    }
+    if (pestanya === 'Objectius' && !existent) obj.Creat = avui_();
+    const fila = cap.map(function (k) {
+      let v = obj[k];
+      if (v === undefined || v === null) v = existent ? existent[k] : '';
+      if (NUMERIQUES.indexOf(k) >= 0) return v === '' ? '' : num_(v);
+      if (DATES.indexOf(k) >= 0 && v && !(v instanceof Date)) return aData_(v);
+      return v;
+    });
+    if (existent) sh.getRange(existent._fila, 1, 1, cap.length).setValues([fila]);
+    else sh.appendRow(fila);
+    // Si canvia el nom d'una categoria, els moviments antics la segueixen
+    if (pestanya === 'Categories' && existent && clau !== String(obj.Nom)) {
+      const mv = ss_().getSheetByName('Moviments');
+      movs_().forEach(function (m) { if (m.cat === clau) mv.getRange(m._fila, 5).setValue(obj.Nom); });
+    }
+    return obj[colClau];
+  });
+}
+
+function esborrarFila(pestanya, clau) {
+  const colClau = EDITABLES[pestanya];
+  if (!colClau) throw new Error('Pestanya no editable');
+  return ambBloqueig_(function () {
+    const f = llegir_(pestanya).filter(function (r) { return String(r[colClau]) === String(clau); })[0];
+    if (f) ss_().getSheetByName(pestanya).deleteRow(f._fila);
+    return true;
+  });
+}
+
+/** Suma (o resta, amb import negatiu) diners a un objectiu d'estalvi. */
+function aportar(objectiuId, imp, nota) {
+  return ambBloqueig_(function () {
+    const f = llegir_('Objectius').filter(function (r) { return String(r['ID']) === String(objectiuId); })[0];
+    if (!f) throw new Error('No trobo aquest objectiu');
+    const nou = r2_(num_(f['Estalviat']) + num_(imp));
+    ss_().getSheetByName('Objectius').getRange(f._fila, PESTANYES.Objectius.indexOf('Estalviat') + 1).setValue(nou);
+    ss_().getSheetByName('Aportacions').appendRow([new Date(), String(objectiuId), num_(imp), nota || '']);
+    return nou;
+  });
+}
+
+function guardarConfig(clau, valor) {
+  return ambBloqueig_(function () {
+    const sh = ss_().getSheetByName('Config');
+    const f = llegir_('Config').filter(function (r) { return String(r['Clau']) === String(clau); })[0];
+    if (f) sh.getRange(f._fila, 2).setValue(valor); else sh.appendRow([clau, valor]);
+    return true;
+  });
+}
+
+/**
+ * Importa moviments del banc. files = [{data:'yyyy-mm-dd', concepte, imp (negatiu = despesa)}]
+ * No duplica: si tornes a importar el mateix extracte, se salta el que ja hi era.
+ */
+function importarMoviments(files) {
+  return ambBloqueig_(function () {
+    const sh = ss_().getSheetByName('Moviments'), cats = cats_();
+    const existents = {};
+    movs_().forEach(function (m) { if (m.empremta) existents[m.empremta] = 1; });
+    const vegades = {}, noves = [];
+    let duplicats = 0, descartats = 0;
+    (files || []).forEach(function (f) {
+      const imp = r2_(num_(f.imp));
+      if (!f.data || !/^\d{4}-\d{2}-\d{2}$/.test(f.data) || !imp) { descartats++; return; }
+      const base = f.data + '|' + imp.toFixed(2) + '|' + net_(f.concepte).replace(/\s+/g, ' ').trim();
+      vegades[base] = (vegades[base] || 0) + 1;
+      const empremta = base + '|' + vegades[base];
+      if (existents[empremta]) { duplicats++; return; }
+      const c = categoritzar_(f.concepte, imp, cats, PER_CLASSIFICAR);
+      noves.push([id_(), aData_(f.data), c.tipus, Math.abs(imp), c.cat, String(f.concepte || '').trim(),
+        c.cat === RETIRADA ? 'Caixer' : 'Banc', 'Banc', '', new Date(), empremta]);
+    });
+    if (noves.length) sh.getRange(sh.getLastRow() + 1, 1, noves.length, PESTANYES.Moviments.length).setValues(noves);
+    return { importats: noves.length, duplicats: duplicats, descartats: descartats };
+  });
+}
+
+/* ───────────────────────── Informe i tasca diària ───────────────────────── */
+
+/** Botó "Envia'm-ho al correu" de l'app. */
+function enviarInforme(mes) {
+  const inf = getInforme(mes), r = inf.resum;
+  const li = function (a) { return a.map(function (t) { return '<li>' + String(t).replace(/</g, '&lt;') + '</li>'; }).join(''); };
+  const html = '<div style="font-family:Arial,sans-serif;max-width:560px">' +
+    '<h2>El teu informe de ' + inf.mes + '</h2>' +
+    (inf.puntuacio !== null ? '<p style="font-size:18px">Salut econòmica: <b>' + inf.puntuacio + ' / 100</b></p>' : '') +
+    '<p>Ingressos: <b>' + eur_(r.ingressos) + '</b><br>Despeses: <b>' + eur_(r.despeses) + '</b><br>Estalvi: <b>' + eur_(r.estalvi) + '</b>' +
+    (r.taxaEstalvi !== null ? ' (' + r.taxaEstalvi + ' %)' : '') + '</p>' +
+    '<h3>On han anat els diners</h3><ul>' + li(r.perCategoria.filter(function (c) { return c.total > 0; }).slice(0, 8).map(function (c) { return c.nom + ': ' + eur_(c.total); })) + '</ul>' +
+    (inf.encerts.length ? '<h3>Ben fet</h3><ul>' + li(inf.encerts) + '</ul>' : '') +
+    '<h3>Per millorar</h3><ul>' + li(inf.consells) + '</ul></div>';
+  MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(),
+    subject: 'Panell Personal: informe de ' + inf.mes + (inf.puntuacio !== null ? ' (' + inf.puntuacio + '/100)' : ''), htmlBody: html });
+  return true;
+}
+
+/** S'executa sola cada matinada. */
+function tascaDiaria() {
+  ambBloqueig_(function () {
+    // 1. Torna a mirar les despeses "Per classificar" amb les paraules clau actuals
+    const sh = ss_().getSheetByName('Moviments'), cats = cats_();
+    movs_().forEach(function (m) {
+      if (m.tipus !== D || (m.cat && m.cat !== PER_CLASSIFICAR) || !m.concepte) return;
+      const c = categoritzar_(m.concepte, -1, cats, PER_CLASSIFICAR);
+      if (c.cat !== PER_CLASSIFICAR) sh.getRange(m._fila, 3, 1, 3).setValues([[c.tipus, m.imp, c.cat]]);
+    });
+  });
+  // 2. El dia 1 desa l'informe del mes anterior a la pestanya Informes
+  const avui = avui_();
+  if (avui.slice(8, 10) !== '01') return;
+  const inf = getInforme(mesAnterior_(avui.slice(0, 7))), r = inf.resum;
+  if (r.nMoviments) ss_().getSheetByName('Informes').appendRow([inf.mes, new Date(), inf.puntuacio, r.ingressos, r.despeses, r.estalvi, inf.consells.join('\n')]);
+}

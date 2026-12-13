@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6d4aff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
+<title>Panell Personal</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  --bg:#f3f1ff; --ink:#1c1b33; --ink2:#5d5b7a; --line:rgba(255,255,255,.75);
+  --glass:rgba(255,255,255,.58); --glass2:rgba(255,255,255,.8); --shadow:0 10px 30px rgba(76,56,180,.14);
+  --pri:#6d4aff; --pri2:#b44dff; --ok:#0a9d6c; --bad:#e23d5d; --warn:#d98200; --track:rgba(109,74,255,.13);
+  --b1:#a78bfa; --b2:#f9a8d4; --b3:#67e8f9;
+}
+html[data-tema="fosc"]{
+  --bg:#0f0f22; --ink:#f1f0ff; --ink2:#a9a7c7; --line:rgba(255,255,255,.1);
+  --glass:rgba(38,36,74,.55); --glass2:rgba(48,46,92,.85); --shadow:0 10px 30px rgba(0,0,0,.35);
+  --pri:#9b82ff; --pri2:#d07bff; --ok:#3fd6a0; --bad:#ff6b88; --warn:#ffb648; --track:rgba(255,255,255,.1);
+  --b1:#4c2fbf; --b2:#8a1f6b; --b3:#0e6d86;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);overscroll-behavior-y:none}
+body::before{content:"";position:fixed;inset:-20%;z-index:-1;filter:blur(70px);opacity:.75;
+  background:radial-gradient(38% 30% at 18% 12%,var(--b1),transparent 70%),radial-gradient(34% 28% at 88% 22%,var(--b2),transparent 70%),radial-gradient(40% 30% at 60% 92%,var(--b3),transparent 70%)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+#app{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(96px + env(safe-area-inset-bottom))}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:22px;box-shadow:var(--shadow);
+  -webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4)}
+.card{padding:16px;margin-bottom:12px}
+h1{font-size:22px;margin:0;font-weight:750;letter-spacing:-.02em}
+h2{font-size:13px;margin:0 0 10px;color:var(--ink2);font-weight:650;text-transform:uppercase;letter-spacing:.06em}
+.top{display:flex;align-items:center;justify-content:space-between;margin:4px 4px 14px}
+.mesnav{display:flex;align-items:center;gap:2px;font-weight:650}
+.mesnav button{width:36px;height:36px;border-radius:12px;font-size:20px;color:var(--ink2)}
+.mesnav span{min-width:104px;text-align:center;text-transform:capitalize}
+.hero{padding:20px;color:#fff;border:0;background:linear-gradient(135deg,var(--pri),var(--pri2));position:relative;overflow:hidden}
+html[data-tema="fosc"] .hero{background:linear-gradient(135deg,#5a3be0,#9a3fd6)}
+.hero::after{content:"";position:absolute;right:-50px;top:-60px;width:190px;height:190px;border-radius:50%;background:rgba(255,255,255,.16)}
+.hero small{opacity:.88;font-weight:600}
+.hero .big{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.hero .bar{background:rgba(255,255,255,.28)} .hero .bar i{background:#fff}
+.hero .sub{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;opacity:.95;margin-top:10px;flex-wrap:wrap}
+.hero .mini{display:flex;gap:10px;margin-top:14px}
+.hero .mini div{flex:1;background:rgba(255,255,255,.17);border-radius:14px;padding:9px 11px;font-size:12.5px}
+.hero .mini b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:99px;background:var(--track);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--pri);transition:width .4s}
+.bar.bad i{background:var(--bad)} .bar.warn i{background:var(--warn)}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.tile{padding:12px;border-radius:18px}
+.tile small{color:var(--ink2);font-size:12px;font-weight:600}
+.tile b{display:block;font-size:17px;font-variant-numeric:tabular-nums;margin-top:2px;white-space:nowrap}
+.ok{color:var(--ok)} .bad{color:var(--bad)} .muted{color:var(--ink2)}
+.row{display:flex;align-items:center;gap:12px;padding:10px 0;width:100%;text-align:left}
+.row + .row{border-top:1px solid var(--track)}
+.ico{width:40px;height:40px;flex:none;border-radius:13px;background:var(--track);display:grid;place-items:center;font-size:20px}
+.row .mid{flex:1;min-width:0}
+.row .mid b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .mid small{color:var(--ink2);font-size:12.5px}
+.row .amt{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cat{margin-bottom:12px} .cat:last-child{margin-bottom:0}
+.cat .l{display:flex;justify-content:space-between;font-size:14.5px;margin-bottom:5px;gap:8px}
+.cat .l span:last-child{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist{display:flex;align-items:flex-end;gap:8px;height:120px}
+.hist div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:4px;font-size:11px;color:var(--ink2)}
+.hist .cols{display:flex;align-items:flex-end;gap:3px;height:100%;width:100%;justify-content:center;flex-direction:row}
+.hist .cols i{width:38%;max-width:16px;border-radius:5px 5px 2px 2px;min-height:2px}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin-top:8px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:8px 13px;border-radius:99px;background:var(--track);font-size:14px;font-weight:600;white-space:nowrap}
+.chip.on{background:var(--pri);color:#fff}
+.btn{display:block;width:100%;padding:14px;border-radius:16px;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;font-weight:700;font-size:16px;text-align:center}
+.btn.sec{background:var(--track);color:var(--ink)} .btn.del{background:none;color:var(--bad)}
+.btn:disabled{opacity:.5}
+.link{color:var(--pri);font-weight:650;font-size:14px}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:8px 12px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
+nav .in{max-width:536px;margin:0 auto;display:flex;justify-content:space-around;align-items:center;padding:6px;border-radius:26px;pointer-events:auto;background:var(--glass2)}
+nav button{flex:1;padding:6px 0;font-size:11px;font-weight:650;color:var(--ink2);border-radius:16px}
+nav button span{display:block;font-size:21px;line-height:1.2;filter:grayscale(.6);opacity:.8}
+nav button.on{color:var(--pri)} nav button.on span{filter:none;opacity:1}
+nav .fab{flex:none;width:58px;height:58px;border-radius:50%;margin:-22px 6px 0;font-size:30px;font-weight:400;color:#fff;
+  background:linear-gradient(135deg,var(--pri),var(--pri2));box-shadow:0 8px 20px rgba(109,74,255,.45)}
+#ov{position:fixed;inset:0;z-index:10;background:rgba(20,16,50,.45);display:none;align-items:flex-end;justify-content:center}
+#ov.on{display:flex}
+#sheet{width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:26px 26px 0 0;background:var(--glass2);
+  padding:10px 18px calc(18px + env(safe-area-inset-bottom));animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+#sheet .grab{width:40px;height:5px;border-radius:9px;background:var(--track);margin:0 auto 12px}
+#sheet h3{margin:0 0 14px;font-size:19px;display:flex;justify-content:space-between;align-items:center}
+label{display:block;font-size:12.5px;font-weight:650;color:var(--ink2);margin:12px 0 6px}
+input,select,textarea{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--track);background:var(--glass);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--pri)}
+.amount{display:flex;align-items:center;justify-content:center;gap:6px;margin:4px 0 8px}
+.amount input{border:0;background:none;font-size:52px;font-weight:800;text-align:center;width:170px;padding:0;letter-spacing:-.03em}
+.amount span{font-size:30px;font-weight:700;color:var(--ink2)}
+.seg{display:flex;background:var(--track);border-radius:14px;padding:4px}
+.seg button{flex:1;padding:9px;border-radius:11px;font-weight:650;font-size:14px;color:var(--ink2)}
+.seg button.on{background:var(--glass2);color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grid button{overflow-wrap:anywhere;padding:9px 2px;border-radius:14px;background:var(--track);font-size:11px;font-weight:600;line-height:1.2;overflow:hidden;border:2px solid transparent}
+.grid button span{display:block;font-size:23px;margin-bottom:2px}
+.grid button.on{border-color:var(--pri);background:var(--glass2)}
+.mic{width:46px;height:46px;border-radius:50%;background:var(--track);font-size:21px;flex:none}
+.mic.rec{background:var(--bad);animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 12px rgba(226,61,93,.18)}}
+#toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;padding:11px 18px;border-radius:99px;
+  background:#1c1b33;color:#fff;font-weight:600;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+.pend{font-size:12px;font-weight:650;padding:5px 10px;border-radius:99px;background:var(--warn);color:#fff}
+.score{display:flex;align-items:center;gap:16px}
+.ring{width:92px;height:92px;flex:none;border-radius:50%;display:grid;place-items:center;font-size:27px;font-weight:800}
+.ring span{width:72px;height:72px;border-radius:50%;background:var(--glass2);display:grid;place-items:center}
+ul.tips{margin:0;padding:0;list-style:none} ul.tips li{padding:10px 0 10px 30px;position:relative;font-size:14.5px}
+ul.tips li + li{border-top:1px solid var(--track)} ul.tips li::before{content:"💡";position:absolute;left:0}
+ul.tips.good li::before{content:"✅"}
+table.prev{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
+table.prev td{padding:6px 4px;border-top:1px solid var(--track)} table.prev td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.empty{text-align:center;color:var(--ink2);padding:18px 0;font-size:14.5px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<nav id="nav"></nav>
+<div id="ov"><div id="sheet" class="glass"></div></div>
+<div id="toast"></div>
+<script>
+'use strict';
+/* ───────── Estat ───────── */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('pp_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem('pp_' + k, JSON.stringify(v)); } catch (e) {} }
+};
+let CFG = LS.get('cfg', null), DD = LS.get('dades', null), CUA = LS.get('cua', []);
+let MES = null, VISTA = 'inici', INF = null, FILTRE = 'tots', carregant = false;
+const $ = (s, el) => (el || document).querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nf = new Intl.NumberFormat('ca-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const nf0 = new Intl.NumberFormat('ca-ES', { maximumFractionDigits: 0 });
+const eur = n => nf.format(Math.round((Number(n) || 0) * 100) / 100 + 0) + ' €';
+const eur0 = n => nf0.format(Math.round(Number(n) || 0) + 0) + ' €';
+const net = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const num = v => { if (typeof v === 'number') return v; const n = parseFloat(String(v == null ? '' : v).replace(/\s|€/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+const avuiLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const MESOS = ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
+const nomMes = (m, curt) => { const p = m.split('-'); const n = MESOS[Number(p[1]) - 1]; return curt ? n.slice(0, 3) : n + ' ' + p[0]; };
+const diaCurt = d => { const p = d.split('-'); return Number(p[2]) + ' ' + MESOS[Number(p[1]) - 1].slice(0, 3); };
+const sumaMes = (m, n) => { const p = m.split('-'); const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
+const idNou = () => Math.random().toString(36).slice(2, 10);
+const D = 'Despesa', I = 'Ingrés', T = 'Traspàs', PC = 'Per classificar';
+const METODES = ['Efectiu', 'Targeta', 'Bizum', 'Transferència'];
+
+function toast(t, ms) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), ms || 2200); }
+function tema(t) { if (t) LS.set('tema', t); t = LS.get('tema', 'auto');
+  const fosc = t === 'fosc' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.tema = fosc ? 'fosc' : 'clar';
+  const m = $('meta[name=theme-color]'); if (m) m.content = fosc ? '#0f0f22' : '#6d4aff'; }
+tema();
+
+/* ───────── Connexió ───────── */
+async function api(fn, args, senseDades) {
+  if (!CFG) throw new Error('Sense connexió configurada');
+  const r = await fetch(CFG.u, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ k: CFG.k, fn: fn, args: args || [], mes: senseDades ? '' : (MES || '') || avuiLocal().slice(0, 7) }) });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'Error');
+  if (j.dades) { DD = j.dades; if (DD.mes === DD.avui.slice(0, 7)) LS.set('dades', DD); }
+  return j.data;
+}
+async function carrega() {
+  if (!CFG) return;
+  carregant = true; pinta();
+  try { if (CUA.length) await buidaCua(true); await api('ping'); }
+  catch (e) { if (!DD) toast('No puc connectar: ' + e.message, 4000); }
+  carregant = false; pinta();
+}
+async function buidaCua(silenci) {
+  if (!CUA.length || !CFG) return;
+  const enviats = CUA.slice();
+  try {
+    await api('sincronitza', [enviats]);
+    CUA = CUA.filter(m => enviats.indexOf(m) < 0); LS.set('cua', CUA);
+    if (!silenci) pinta();
+  } catch (e) { if (!silenci) pinta(); }
+}
+window.addEventListener('online', () => buidaCua());
+
+/** Acció amb el servidor + repintat; mostra error si falla. */
+async function fes(fn, args, okMsg) {
+  try { await api(fn, args); if (okMsg) toast(okMsg); pinta(); return true; }
+  catch (e) { toast('No s\'ha pogut desar: ' + e.message, 4000); return false; }
+}
+
+/* ───────── Pintat ───────── */
+function pinta() {
+  const app = $('#app');
+  if (!CFG) { app.innerHTML = vConnexio(); $('#nav').innerHTML = ''; return; }
+  if (!DD) { app.innerHTML = '<div class="empty" style="padding-top:40vh">Carregant…</div>'; pintaNav(); return; }
+  MES = MES || DD.mes;
+  const titols = { inici: 'Hola, Pol', moviments: 'Moviments', estalvi: 'Estalvi', informe: 'Informe', mes: 'Més' };
+  let h = '<div class="top"><h1>' + titols[VISTA] + '</h1>';
+  if (VISTA === 'inici' || VISTA === 'moviments' || VISTA === 'informe')
+    h += '<div class="mesnav"><button onclick="canviaMes(-1)" aria-label="Mes anterior">‹</button><span>' + nomMes(MES) + '</span><button onclick="canviaMes(1)" aria-label="Mes següent">›</button></div>';
+  h += '</div>';
+  if (CUA.length) h += '<div class="card glass" style="padding:10px 14px;display:flex;justify-content:space-between;align-items:center"><span class="pend">' + CUA.length + ' pendent' + (CUA.length > 1 ? 's' : '') + ' d\'enviar</span><button class="link" onclick="buidaCua()">Torna-ho a provar</button></div>';
+  h += ({ inici: vInici, moviments: vMoviments, estalvi: vEstalvi, informe: vInforme, mes: vMes })[VISTA]();
+  app.innerHTML = h; pintaNav();
+}
+function pintaNav() {
+  const b = (v, i, t) => '<button class="' + (VISTA === v ? 'on' : '') + '" onclick="ves(\'' + v + '\')"><span>' + i + '</span>' + t + '</button>';
+  $('#nav').innerHTML = '<div class="in glass">' + b('inici', '🏠', 'Inici') + b('moviments', '🧾', 'Moviments') +
+    '<button class="fab" onclick="obreMoviment()" aria-label="Afegeix despesa">+</button>' + b('estalvi', '🎯', 'Estalvi') + b('informe', '📊', 'Informe') + '</div>';
+}
+function ves(v) { VISTA = v; if (v === 'informe') { INF = null; carregaInforme(); } pinta(); scrollTo(0, 0); }
+async function canviaMes(n) {
+  MES = sumaMes(MES, n); INF = null; toast('Carregant ' + nomMes(MES) + '…', 900);
+  try { await api('ping'); if (VISTA === 'informe') carregaInforme(); } catch (e) { MES = DD.mes; toast('Sense connexió', 2500); }
+  pinta();
+}
+const icona = c => { const x = (DD.categories || []).find(k => k.Nom === c); return x && x.Icona ? x.Icona : '📦'; };
+
+function vInici() {
+  const r = DD.resum, p = DD.previsio, s = DD.setmana, actual = !!p;
+  let h = '';
+  // Targeta principal: el que queda per gastar
+  if (actual && s.limit > 0) {
+    const pct = Math.min(100, Math.max(0, s.gastat / s.limit * 100));
+    h += '<div class="card glass hero"><small>Et queda aquesta setmana</small><div class="big">' + eur(s.queda) + '</div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="sub"><span>Gastat ' + eur(s.gastat) + ' de ' + eur0(s.limit) + '</span><span>' + (s.queda > 0 ? eur(s.perDiaQueda) + ' per dia · ' + s.diesQueden + (s.diesQueden === 1 ? ' dia' : ' dies') : 'Límit superat') + '</span></div>' +
+      (p.ingressosPrevistos > 0 ? '<div class="mini"><div>Et queda aquest mes<b>' + eur(p.disponible) + '</b></div><div>Gastat aquest mes<b>' + eur(r.despeses) + '</b></div></div>' : '<div class="mini"><div>Gastat aquest mes<b>' + eur(r.despeses) + '</b></div><div>Ritme diari<b>' + eur(p.ritmeDiari) + '</b></div></div>') + '</div>';
+  } else if (actual && p.ingressosPrevistos > 0) {
+    const tot = p.ingressosPrevistos - p.objectiuEstalvi, pct = tot > 0 ? Math.min(100, Math.max(0, (tot - p.disponible) / tot * 100)) : 100;
+    h += '<div class="card glass hero"><small>Et queda aquest mes</small><div class="big">' + eur(p.disponible) + '</div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="sub"><span>Gastat ' + eur(r.despeses) + '</span><span>' + eur(p.disponibleDia) + ' per dia · ' + (p.queden + 1) + ' dies</span></div></div>';
+  } else {
+    h += '<div class="card glass hero"><small>Has gastat ' + (actual ? 'aquest mes' : 'el ' + nomMes(MES)) + '</small><div class="big">' + eur(r.despeses) + '</div>' +
+      (actual ? '<div class="sub"><span>Posa un límit setmanal i el teu sou per veure què et queda.</span></div><div class="mini"><div onclick="obreAjustos()" style="text-align:center;font-weight:700;font-size:14px">Configura els límits →</div></div>' : '') + '</div>';
+  }
+  const prev = actual && p.ingressosPrevistos > r.ingressos, ing = prev ? p.ingressosPrevistos : r.ingressos, est = ing - r.despeses;
+  h += '<div class="tiles"><div class="tile glass"><small>' + (prev ? 'Ingrés previst' : 'Ingressos') + '</small><b class="ok">' + eur0(ing) + '</b></div>' +
+    '<div class="tile glass"><small>Despeses</small><b class="bad">' + eur0(r.despeses) + '</b></div>' +
+    '<div class="tile glass"><small>' + (prev ? 'Marge ara' : 'Estalvi') + '</small><b class="' + (est >= 0 ? '' : 'bad') + '">' + eur0(est) + '</b></div></div>';
+  if (r.perClassificar) h += '<button class="card glass row" style="width:100%;padding:12px 16px" onclick="FILTRE=\'pc\';ves(\'moviments\')"><div class="ico">❓</div><div class="mid"><b>' + r.perClassificar + (r.perClassificar === 1 ? ' despesa' : ' despeses') + ' per classificar</b><small>Toca per posar-hi categoria</small></div><span class="link">Revisa</span></button>';
+  // Despeses per categoria
+  h += '<div class="card glass"><h2>Despeses per categoria</h2>';
+  const cats = r.perCategoria.filter(c => c.total > 0 || c.pressupost > 0);
+  if (!cats.length) h += '<div class="empty">Encara no hi ha despeses.<br>Toca <b>+</b> per apuntar la primera.</div>';
+  const max = Math.max.apply(null, cats.map(c => Math.max(c.total, c.pressupost)).concat([1]));
+  cats.forEach(c => {
+    const ambP = c.pressupost > 0, pct = ambP ? c.total / c.pressupost * 100 : c.total / max * 100;
+    h += '<div class="cat"><div class="l"><span>' + esc(c.icona) + ' ' + esc(c.nom) + '</span><span><b>' + eur(c.total) + '</b>' + (ambP ? ' <span class="muted">/ ' + eur0(c.pressupost) + '</span>' : '') + '</span></div>' +
+      '<div class="bar ' + (ambP && pct > 100 ? 'bad' : ambP && pct > 80 ? 'warn' : '') + '"><i style="width:' + Math.min(100, pct) + '%"></i></div></div>';
+  });
+  h += '</div>';
+  // Previsió a final de mes
+  if (actual && (r.despeses > 0 || p.fixosPendents > 0)) {
+    h += '<div class="card glass"><h2>Previsió a final de mes</h2><div class="two"><div><small class="muted">Despesa prevista</small><br><b style="font-size:20px">' + eur(p.despesesPrevistes) + '</b></div>' +
+      '<div><small class="muted">Estalvi previst</small><br><b style="font-size:20px" class="' + (p.estalviPrevist >= 0 ? 'ok' : 'bad') + '">' + (p.ingressosPrevistos > 0 ? eur(p.estalviPrevist) : '—') + '</b></div></div>' +
+      '<table class="prev"><tr><td>Ritme actual</td><td>' + eur(p.ritmeDiari) + ' / dia</td></tr>' +
+      (p.objectiuEstalvi > 0 ? '<tr><td>Objectiu d\'estalvi</td><td>' + eur(p.objectiuEstalvi) + '</td></tr>' : '') +
+      p.pendents.map(f => '<tr><td>Pendent dia ' + f.dia + ': ' + esc(f.nom) + '</td><td>' + eur(f.imp) + '</td></tr>').join('') + '</table></div>';
+  }
+  // Historial
+  const hi = DD.historial, mx = Math.max.apply(null, hi.map(x => Math.max(x.ingressos, x.despeses)).concat([1]));
+  if (hi.some(x => x.ingressos || x.despeses)) {
+    h += '<div class="card glass"><h2>Últims 6 mesos</h2><div class="hist">' + hi.map(x =>
+      '<div><div class="cols"><i style="height:' + x.ingressos / mx * 100 + '%;background:var(--ok)"></i><i style="height:' + x.despeses / mx * 100 + '%;background:var(--pri)"></i></div>' + nomMes(x.mes, true) + '</div>').join('') +
+      '</div><div class="legend"><span><i style="background:var(--ok)"></i>Ingressos</span><span><i style="background:var(--pri)"></i>Despeses</span></div></div>';
+  }
+  // Últims moviments
+  const ult = pendentsLocals().concat(DD.moviments).slice(0, 5);
+  if (ult.length) h += '<div class="card glass"><h2>Últims moviments</h2>' + ult.map(filaMov).join('') + '<div style="text-align:center;margin-top:8px"><button class="link" onclick="ves(\'moviments\')">Veure\'ls tots</button></div></div>';
+  h += '<div style="text-align:center;margin:18px 0"><button class="link" onclick="ves(\'mes\')">⚙️ Més opcions</button></div>';
+  return h;
+}
+const pendentsLocals = () => CUA.filter(m => m.nou && m.data.slice(0, 7) === MES).map(m => Object.assign({ pendent: 1 }, m, { cat: m.cat || PC }));
+function filaMov(m) {
+  const signe = m.tipus === I ? '+' : m.tipus === T ? '' : '−';
+  return '<button class="row" onclick="obreMoviment(\'' + esc(m.id) + '\')"><div class="ico">' + esc(icona(m.cat)) + '</div><div class="mid"><b>' + esc(m.concepte || m.cat) + '</b><small>' +
+    diaCurt(m.data) + ' · ' + esc(m.cat) + (m.metode ? ' · ' + esc(m.metode) : '') + (m.pendent ? ' · ⏳' : '') + '</small></div><div class="amt ' + (m.tipus === I ? 'ok' : '') + '">' + signe + eur(m.imp) + '</div></button>';
+}
+function vMoviments() {
+  const f = [['tots', 'Tots'], ['efectiu', 'Efectiu'], ['banc', 'Banc'], ['ingressos', 'Ingressos'], ['pc', 'Per classificar']];
+  let h = '<div class="chips" style="margin-bottom:12px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px">' + f.map(x => '<button class="chip ' + (FILTRE === x[0] ? 'on' : '') + '" onclick="FILTRE=\'' + x[0] + '\';pinta()">' + x[1] + '</button>').join('') + '</div>';
+  const ll = pendentsLocals().concat(DD.moviments).filter(m => FILTRE === 'tots' || (FILTRE === 'efectiu' && m.metode === 'Efectiu') || (FILTRE === 'banc' && m.origen === 'Banc') || (FILTRE === 'ingressos' && m.tipus === I) || (FILTRE === 'pc' && m.tipus === D && (m.cat === PC || !m.cat)));
+  h += '<div class="card glass">' + (ll.length ? ll.map(filaMov).join('') : '<div class="empty">No hi ha moviments.</div>') + '</div>';
+  return h;
+}
+function vEstalvi() {
+  const tot = DD.comptes.reduce((s, c) => s + c.Saldo, 0);
+  let h = '<div class="card glass hero"><small>Total estalviat i als comptes</small><div class="big">' + eur(tot) + '</div></div>';
+  h += '<div class="card glass"><h2>Objectius</h2>';
+  if (!DD.objectius.length) h += '<div class="empty">Crea el teu primer objectiu d\'estalvi.</div>';
+  DD.objectius.forEach(o => {
+    const pct = o.Meta > 0 ? Math.min(100, o.Estalviat / o.Meta * 100) : 0;
+    let nota = '';
+    if (o['Data límit'] && o.Estalviat < o.Meta) {
+      const f = o['Data límit'], a = DD.avui, mesos = (Number(f.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(f.slice(5, 7)) - Number(a.slice(5, 7));
+      nota = mesos > 0 ? ' · ' + eur0((o.Meta - o.Estalviat) / mesos) + '/mes fins al ' + nomMes(f.slice(0, 7)) : ' · data superada';
+    }
+    h += '<div class="cat"><div class="l"><button onclick="obreObjectiu(\'' + esc(o.ID) + '\')" style="text-align:left"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b></button><span><b>' + eur0(o.Estalviat) + '</b> <span class="muted">/ ' + eur0(o.Meta) + '</span></span></div>' +
+      '<div class="bar"><i style="width:' + pct + '%;background:var(--ok)"></i></div><div class="l" style="margin-top:6px"><small class="muted">' + Math.round(pct) + ' %' + nota + '</small><button class="link" onclick="obreAportar(\'' + esc(o.ID) + '\')">+ Aportar</button></div></div>';
+  });
+  h += '<button class="btn sec" style="margin-top:12px" onclick="obreObjectiu()">Nou objectiu</button></div>';
+  h += '<div class="card glass"><h2>On tinc els diners</h2>' + DD.comptes.map(c => '<button class="row" onclick="obreCompte(\'' + esc(c.Nom) + '\')"><div class="ico">' + ({ Corrent: '🏦', Estalvi: '🐷', Efectiu: '💵', 'Inversió': '📈' }[c.Tipus] || '💰') + '</div><div class="mid"><b>' + esc(c.Nom) + '</b><small>' + esc(c.Tipus) + (c.Actualitzat ? ' · actualitzat ' + diaCurt(c.Actualitzat) : '') + '</small></div><div class="amt">' + eur(c.Saldo) + '</div></button>').join('') +
+    '<button class="btn sec" style="margin-top:12px" onclick="obreCompte()">Afegeix un compte</button></div>';
+  return h;
+}
+async function carregaInforme() { try { INF = await api('getInforme', [MES], true); } catch (e) { INF = { error: e.message }; } if (VISTA === 'informe') pinta(); }
+function vInforme() {
+  if (!INF) return '<div class="card glass empty">Preparant l\'informe…</div>';
+  if (INF.error) return '<div class="card glass empty">No s\'ha pogut carregar l\'informe (' + esc(INF.error) + ').</div>';
+  const r = INF.resum, p = INF.puntuacio, col = p == null ? 'var(--track)' : p >= 70 ? 'var(--ok)' : p >= 40 ? 'var(--warn)' : 'var(--bad)';
+  const dif = (a, b) => b > 0 ? ' <small class="muted">(' + (a >= b ? '+' : '−') + Math.abs(Math.round((a - b) / b * 100)) + ' %)</small>' : '';
+  let h = '<div class="card glass"><div class="score"><div class="ring" style="background:conic-gradient(' + col + ' ' + (p || 0) * 3.6 + 'deg,var(--track) 0)"><span>' + (p == null ? '—' : p) + '</span></div><div><b style="font-size:18px">Salut econòmica</b><br><span class="muted" style="font-size:14px">' +
+    (p == null ? 'Encara no hi ha dades d\'aquest mes.' : p >= 70 ? 'Molt bé. Segueix així.' : p >= 40 ? 'Vas pel bon camí, amb marge de millora.' : 'Aquest mes ha anat just. Mira els consells.') + '</span></div></div></div>';
+  h += '<div class="card glass"><h2>Resum de ' + nomMes(INF.mes) + '</h2><table class="prev" style="margin:0;font-size:15px"><tr><td style="border:0">Ingressos</td><td style="border:0"><b>' + eur(r.ingressos) + '</b>' + dif(r.ingressos, INF.anterior.ingressos) + '</td></tr>' +
+    '<tr><td>Despeses</td><td><b>' + eur(r.despeses) + '</b>' + dif(r.despeses, INF.anterior.despeses) + '</td></tr><tr><td>Estalvi</td><td><b class="' + (r.estalvi >= 0 ? 'ok' : 'bad') + '">' + eur(r.estalvi) + '</b>' + (r.taxaEstalvi != null ? ' <small class="muted">(' + r.taxaEstalvi + ' %)</small>' : '') + '</td></tr>' +
+    '<tr><td>Pagat en efectiu</td><td>' + eur(r.efectiu) + '</td></tr>' + (r.retirades ? '<tr><td>Tret del caixer</td><td>' + eur(r.retirades) + '</td></tr>' : '') +
+    (INF.mesosCoixi ? '<tr><td>Coixí</td><td>' + nf.format(INF.mesosCoixi) + ' mesos</td></tr>' : '') + '</table></div>';
+  if (INF.encerts.length) h += '<div class="card glass"><h2>Ben fet</h2><ul class="tips good">' + INF.encerts.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></div>';
+  h += '<div class="card glass"><h2>Per millorar</h2><ul class="tips">' + INF.consells.map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></div>';
+  if (r.majors.length) h += '<div class="card glass"><h2>Despeses més grans</h2>' + r.majors.map(m => '<div class="row"><div class="ico">' + esc(icona(m.cat)) + '</div><div class="mid"><b>' + esc(m.concepte) + '</b><small>' + diaCurt(m.data) + ' · ' + esc(m.cat) + '</small></div><div class="amt">' + eur(m.imp) + '</div></div>').join('') + '</div>';
+  h += '<button class="btn sec" onclick="enviaInforme(this)">✉️ Envia\'m-ho al correu</button>';
+  return h;
+}
+async function enviaInforme(b) { b.disabled = true; b.textContent = 'Enviant…'; try { await api('enviarInforme', [MES], true); toast('Informe enviat al teu correu'); } catch (e) { toast('No s\'ha pogut enviar: ' + e.message, 4000); } b.disabled = false; b.textContent = '✉️ Envia\'m-ho al correu'; }
+function vMes() {
+  const it = (i, t, s, f) => '<button class="row" onclick="' + f + '"><div class="ico">' + i + '</div><div class="mid"><b>' + t + '</b><small>' + s + '</small></div><span class="muted">›</span></button>';
+  const t = LS.get('tema', 'auto');
+  return '<div class="card glass">' + it('🎚️', 'Límits i sou', 'Límit setmanal, sou previst i objectiu d\'estalvi', 'obreAjustos()') +
+    it('🏷️', 'Categories i límits', 'Límit mensual, icona i paraules clau de cada categoria', 'obreLlista(\'Categories\')') +
+    it('📅', 'Despeses i ingressos fixos', 'Lloguer, nòmina, subscripcions… per a la previsió', 'obreLlista(\'Fixos\')') +
+    it('🏦', 'Importa moviments d\'imagin', 'Puja l\'Excel o CSV que descarregues del banc', 'obreImportar()') +
+    (DD.urlFull ? it('📗', 'Obre el full de càlcul', 'Totes les teves dades a Google Sheets', 'window.open(DD.urlFull,\'_blank\')') : '') + '</div>' +
+    '<div class="card glass"><h2>Aspecte</h2><div class="seg">' + [['clar', '☀️ Clar'], ['fosc', '🌙 Fosc'], ['auto', 'Automàtic']].map(x => '<button class="' + (t === x[0] ? 'on' : '') + '" onclick="tema(\'' + x[0] + '\');pinta()">' + x[1] + '</button>').join('') + '</div></div>' +
+    '<div class="card glass">' + it('🔌', 'Connexió', 'Canvia l\'adreça o la clau del teu full', 'CFG=null;pinta()') + '</div>' +
+    '<div class="empty">Panell Personal · versió ' + esc(DD.versio || '') + '</div>';
+}
+function vConnexio() {
+  const c = LS.get('cfg', {}) || {};
+  return '<div style="padding-top:12vh"><div class="card glass"><h1 style="margin-bottom:8px">Panell Personal</h1><p class="muted">Connecta l\'app amb el teu full de Google. Obre l\'enllaç que has rebut al correu o enganxa aquí les dades.</p>' +
+    '<label>Adreça de l\'aplicació web</label><input id="cu" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(c.u || '') + '"><label>Clau</label><input id="ck" value="' + esc(c.k || '') + '">' +
+    '<button class="btn" style="margin-top:16px" onclick="connecta()">Connecta</button></div></div>';
+}
+async function connecta() {
+  const u = $('#cu').value.trim(), k = $('#ck').value.trim();
+  if (!/^https:\/\//.test(u) || !k) return toast('Falten l\'adreça o la clau');
+  CFG = { u: u, k: k };
+  try { await api('ping'); LS.set('cfg', CFG); toast('Connectat ✓'); pinta(); }
+  catch (e) { CFG = null; toast('No connecta: ' + e.message, 4000); }
+}
+
+/* ───────── Full inferior (formularis) ───────── */
+function obre(html) { $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#ov').classList.add('on'); }
+function tanca() { $('#ov').classList.remove('on'); $('#sheet').innerHTML = ''; if (REC) try { REC.abort(); } catch (e) {} }
+$('#ov').addEventListener('click', e => { if (e.target.id === 'ov') tanca(); });
+
+/* Afegir / editar moviment */
+let MV = null;
+function obreMoviment(id, perVeu) {
+  const cats = (DD && DD.categories) || [];
+  const ex = id ? (DD.moviments.concat(CUA)).find(m => m.id === id) : null;
+  MV = ex ? Object.assign({}, ex) : { tipus: D, imp: '', cat: '', concepte: '', metode: 'Efectiu', data: avuiLocal(), nou: true };
+  MV.catOriginal = ex ? ex.cat : null;
+  pintaMoviment(!ex);
+  if (perVeu) setTimeout(dicta, 250);
+}
+function pintaMoviment(focus) {
+  const cats = (DD && DD.categories) || [], m = MV, edit = !m.nou || m.pendent;
+  const llista = cats.filter(c => c.Tipus === m.tipus && c.Nom !== PC);
+  obre('<h3>' + (m.nou ? 'Nou moviment' : 'Edita el moviment') + '<button class="mic" id="mic" onclick="dicta()" aria-label="Dicta-ho per veu">🎤</button></h3>' +
+    '<div class="seg">' + [D, I].map(t => '<button class="' + (m.tipus === t ? 'on' : '') + '" onclick="llegeixMov();MV.tipus=\'' + t + '\';MV.cat=\'\';pintaMoviment()">' + t + '</button>').join('') + '</div>' +
+    '<div class="amount"><input id="mi" inputmode="decimal" placeholder="0" autocomplete="off" value="' + esc(m.imp === '' ? '' : String(m.imp).replace('.', ',')) + '"><span>€</span></div>' +
+    '<div class="grid">' + llista.map(c => '<button class="' + (m.cat === c.Nom ? 'on' : '') + '" onclick="triaCat(this,\'' + esc(c.Nom).replace(/&#39;/g, "\\'") + '\')"><span>' + esc(c.Icona) + '</span>' + esc(c.Nom) + '</button>').join('') + '</div>' +
+    (m.tipus === D ? '<label>Com has pagat</label><div class="chips" id="mm">' + METODES.map(x => '<button class="chip ' + (m.metode === x ? 'on' : '') + '" onclick="MV.metode=\'' + x + '\';[...this.parentNode.children].forEach(b=>b.classList.toggle(\'on\',b===this))">' + x + '</button>').join('') + '</div>' : '') +
+    '<div class="two"><div><label>Concepte (opcional)</label><input id="mc" value="' + esc(m.concepte) + '" placeholder="Cafè, benzina…"></div><div><label>Data</label><input id="md" type="date" value="' + esc(m.data) + '"></div></div>' +
+    '<button class="btn" style="margin-top:18px" onclick="desaMoviment()">Desa</button>' +
+    (!m.nou || m.pendent ? '<button class="btn del" onclick="esborraMoviment()">Esborra</button>' : ''));
+  if (focus) setTimeout(() => { const i = $('#mi'); if (i) i.focus(); }, 60);
+}
+function llegeixMov() { if (!$('#mi')) return; MV.imp = $('#mi').value; MV.concepte = $('#mc').value; MV.data = $('#md').value || avuiLocal(); }
+function triaCat(b, nom) { MV.cat = MV.cat === nom ? '' : nom; [...b.parentNode.children].forEach(x => x.classList.toggle('on', x === b && MV.cat === nom)); }
+function desaMoviment() {
+  llegeixMov();
+  const imp = Math.abs(num(MV.imp));
+  if (!imp) { toast('Posa l\'import'); $('#mi').focus(); return; }
+  const m = { id: MV.id || idNou(), nou: !!MV.nou, data: MV.data, tipus: MV.tipus, imp: imp, cat: MV.cat, concepte: MV.concepte.trim(), metode: MV.tipus === D ? MV.metode : '', nota: MV.nota || '' };
+  if (!m.nou && MV.catOriginal === PC && m.cat && m.concepte) m.apren = true;
+  CUA = CUA.filter(x => x.id !== m.id); CUA.push(m); LS.set('cua', CUA);
+  if (m.nou && DD && DD.mes === m.data.slice(0, 7)) aplicaLocal(m, 1);
+  tanca(); toast(navigator.onLine === false ? 'Desat al mòbil. S\'enviarà quan hi hagi cobertura.' : 'Desat ✓'); pinta(); buidaCua();
+}
+/** Ajusta les xifres principals a l'instant, sense esperar el servidor. */
+function aplicaLocal(m, s) {
+  if (m.tipus !== D) { if (m.tipus === I) { DD.resum.ingressos += s * m.imp; DD.resum.estalvi += s * m.imp; } return; }
+  const r = DD.resum; r.despeses += s * m.imp; r.estalvi -= s * m.imp;
+  const nom = m.cat || PC; let c = r.perCategoria.find(x => x.nom === nom);
+  if (!c) { c = { nom: nom, total: 0, pressupost: 0, icona: icona(nom) }; r.perCategoria.push(c); }
+  c.total += s * m.imp;
+  const cat = DD.categories.find(x => x.Nom === nom);
+  if (DD.previsio) { DD.previsio.disponible -= s * m.imp; }
+  if (DD.setmana && m.data >= DD.setmana.inici && m.data <= DD.setmana.fi && !(cat && cat.Setmanal === 'no')) {
+    const w = DD.setmana; w.gastat += s * m.imp; w.queda -= s * m.imp; w.perDiaQueda = Math.max(0, w.queda) / w.diesQueden; }
+}
+async function esborraMoviment() {
+  const id = MV.id, enCua = CUA.find(x => x.id === id && x.nou);
+  tanca();
+  if (enCua) { CUA = CUA.filter(x => x.id !== id); LS.set('cua', CUA); if (DD.mes === enCua.data.slice(0, 7)) aplicaLocal(enCua, -1); pinta(); return; }
+  await fes('esborrarMoviment', [id], 'Esborrat');
+}
+
+/* Veu */
+let REC = null;
+const NUMS = { zero: 0, un: 1, una: 1, uno: 1, dos: 2, dues: 2, tres: 3, quatre: 4, cuatro: 4, cinc: 5, cinco: 5, sis: 6, seis: 6, set: 7, siete: 7, vuit: 8, ocho: 8, nou: 9, nueve: 9, deu: 10, diez: 10,
+  onze: 11, once: 11, dotze: 12, doce: 12, tretze: 13, trece: 13, catorze: 14, catorce: 14, quinze: 15, quince: 15, setze: 16, dieciseis: 16, disset: 17, diecisiete: 17, divuit: 18, dieciocho: 18, dinou: 19, diecinueve: 19,
+  vint: 20, veinte: 20, trenta: 30, treinta: 30, quaranta: 40, cuarenta: 40, cinquanta: 50, cincuenta: 50, seixanta: 60, sesenta: 60, setanta: 70, setenta: 70, vuitanta: 80, ochenta: 80, noranta: 90, noventa: 90, cent: 100, cien: 100 };
+function paraulaANumero(w) {
+  w = net(w); if (NUMS[w] != null) return NUMS[w];
+  const parts = w.split(/-i-|-/); if (parts.length > 1 && parts.every(p => NUMS[p] != null)) return parts.reduce((s, p) => s + NUMS[p], 0);
+  const v = /^veinti(.+)$/.exec(w); if (v && NUMS[v[1]] != null) return 20 + NUMS[v[1]];
+  return null;
+}
+/** "12 euros amb 50 cafè amb en Marc" → {imp: 12.5, concepte: "cafè amb en Marc"} */
+function interpretaVeu(text) {
+  let t = ' ' + String(text).replace(/€/g, ' euros ').replace(/\s+/g, ' ').trim() + ' ';
+  t = t.replace(/ ([\p{L}-]+)(?= )/gu, (all, w) => { const n = paraulaANumero(w); return n != null && /euro|centim|céntim|cèntim/.test(net(t)) && !/^(un|una|uno|set|nou)$/.test(net(w)) ? ' ' + n : all; });
+  t = t.replace(/ (un|una|uno|set|nou) (?=euros? )/gi, (all, w) => ' ' + paraulaANumero(w) + ' ');
+  let imp = null, m;
+  if ((m = /(\d+(?:[.,]\d{1,2})?) ?euros?(?: (?:amb|i|con|y))? ?(\d{1,2})?(?: ?(?:cèntims|centims|céntimos|centimos))?/i.exec(t))) {
+    imp = parseFloat(m[1].replace(',', '.')); if (m[2] && !/[.,]/.test(m[1])) imp += Number(m[2]) / 100;
+  } else if ((m = /(\d+)(?: (?:amb|con))? (\d{2})(?= )/.exec(t)) && !/\d[.,]\d/.test(t)) { imp = Number(m[1]) + Number(m[2]) / 100; }
+  else if ((m = /\d+(?:[.,]\d{1,2})?/.exec(t))) { imp = parseFloat(m[0].replace(',', '.')); }
+  let concepte = m ? t.replace(m[0], ' ') : t;
+  concepte = concepte.replace(/\s+/g, ' ').trim().replace(/^(de|d'|en|per|para|por|a|al)\s+/i, '').replace(/\s+(de|en|per|a)$/i, '');
+  return { imp: imp, concepte: concepte.charAt(0).toUpperCase() + concepte.slice(1) };
+}
+function endevinaCat(concepte, tipus) {
+  const text = ' ' + net(concepte) + ' '; let millor = null;
+  ((DD && DD.categories) || []).forEach(c => { if (c.Tipus !== tipus) return;
+    String(c['Paraules clau']).split(',').forEach(p => { const k = net(p).replace(/^\s+/, ''); if (k.replace(/\s/g, '').length < 2) return;
+      if (text.indexOf(k) >= 0 && (!millor || k.length > millor.k.length)) millor = { c: c.Nom, k: k }; }); });
+  return millor ? millor.c : '';
+}
+function dicta() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('Aquest navegador no permet dictar. Fes servir el micròfon del teclat.', 3500);
+  if (REC) { try { REC.stop(); } catch (e) {} return; }
+  llegeixMov();
+  REC = new SR(); REC.lang = 'ca-ES'; REC.interimResults = false; REC.maxAlternatives = 1;
+  const mic = $('#mic'); if (mic) mic.classList.add('rec');
+  toast('Digues, per exemple: «12 euros, cafè»', 3000);
+  REC.onresult = e => {
+    const r = interpretaVeu(e.results[0][0].transcript);
+    if (r.imp) MV.imp = r.imp;
+    if (r.concepte) { MV.concepte = r.concepte; if (!MV.cat) MV.cat = endevinaCat(r.concepte, MV.tipus); }
+    pintaMoviment(); toast(r.imp ? 'Revisa-ho i toca Desa' : 'No he entès l\'import. Escriu-lo.', 2600);
+  };
+  REC.onerror = e => { toast(e.error === 'not-allowed' ? 'Has de donar permís al micròfon' : 'No t\'he sentit. Torna-ho a provar.', 3000); };
+  REC.onend = () => { REC = null; const b = $('#mic'); if (b) b.classList.remove('rec'); };
+  try { REC.start(); } catch (e) { REC = null; }
+}
+
+/* Formulari genèric */
+let FORM = null;
+function formulari(titol, camps, valors, desa, esborra) {
+  FORM = { camps: camps, desa: desa, esborra: esborra };
+  obre('<h3>' + esc(titol) + '</h3>' + camps.map(c => {
+    const v = valors[c.k] == null ? '' : valors[c.k];
+    if (c.ops) return '<label>' + c.l + '</label><select id="f_' + c.id + '">' + c.ops.map(o => '<option' + (String(o) === String(v) ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
+    if (c.t === 'area') return '<label>' + c.l + '</label><textarea id="f_' + c.id + '" rows="3">' + esc(v) + '</textarea>';
+    return '<label>' + c.l + '</label><input id="f_' + c.id + '" ' + (c.t === 'num' ? 'inputmode="decimal"' : c.t === 'date' ? 'type="date"' : '') + ' value="' + esc(c.t === 'num' && v !== '' ? String(v).replace('.', ',') : v) + '" placeholder="' + esc(c.p || '') + '">';
+  }).join('') + '<button class="btn" style="margin-top:18px" onclick="desaForm(this)">Desa</button>' + (esborra ? '<button class="btn del" onclick="esborraForm()">Esborra</button>' : ''));
+}
+async function desaForm(b) {
+  const o = {}; FORM.camps.forEach(c => { const v = $('#f_' + c.id).value.trim(); o[c.k] = c.t === 'num' ? (v === '' ? '' : num(v)) : v; });
+  b.disabled = true; b.textContent = 'Desant…';
+  const ok = await FORM.desa(o); if (ok !== false) tanca(); else { b.disabled = false; b.textContent = 'Desa'; }
+}
+async function esborraForm() { if (!confirm('Segur que ho vols esborrar?')) return; const f = FORM; tanca(); await f.esborra(); }
+const camp = (k, l, t, extra) => Object.assign({ k: k, id: net(k).replace(/[^a-z]/g, ''), l: l, t: t }, extra || {});
+
+function obreAjustos() {
+  const c = DD.config;
+  formulari('Límits i sou', [camp('limit_setmanal', 'Límit de despesa per setmana (€)', 'num', { p: 'Per exemple 120' }), camp('ingres_mensual_previst', 'Sou net que cobres al mes (€)', 'num'), camp('objectiu_estalvi_mensual', 'Quant vols estalviar cada mes (€)', 'num')],
+    c, async o => { try { for (const k of Object.keys(o)) await api('guardarConfig', [k, o[k] === '' ? 0 : o[k]]); toast('Desat ✓'); pinta(); } catch (e) { toast('Error: ' + e.message, 4000); return false; } });
+}
+function obreObjectiu(id) {
+  const o = id ? DD.objectius.find(x => x.ID === id) : { Icona: '🎯' };
+  formulari(id ? 'Edita l\'objectiu' : 'Nou objectiu', [camp('Nom', 'Nom', 'text', { p: 'Coixí per fer-me autònom' }), camp('Meta', 'Quant vols arribar a tenir (€)', 'num'), camp('Estalviat', 'Quant hi tens ara (€)', 'num'), camp('Data límit', 'Per a quan (opcional)', 'date'), camp('Icona', 'Icona', 'text')],
+    o, v => fes('guardarFila', ['Objectius', Object.assign({ ID: id || '' }, v)], 'Desat ✓'), id ? () => fes('esborrarFila', ['Objectius', id], 'Esborrat') : null);
+}
+function obreAportar(id) {
+  const o = DD.objectius.find(x => x.ID === id);
+  formulari('Aportar a ' + o.Nom, [camp('imp', 'Quant hi afegeixes (€). En negatiu per treure\'n.', 'num')], {}, v => v.imp ? fes('aportar', [id, v.imp], 'Aportació desada ✓') : false);
+}
+function obreCompte(nom) {
+  const c = nom ? DD.comptes.find(x => x.Nom === nom) : { Tipus: 'Estalvi' };
+  formulari(nom ? 'Actualitza el saldo' : 'Nou compte', [camp('Nom', 'Nom', 'text', { p: 'Compte remunerat' }), camp('Tipus', 'Tipus', 'text', { ops: ['Corrent', 'Estalvi', 'Efectiu', 'Inversió'] }), camp('Saldo', 'Saldo actual (€)', 'num')],
+    c, v => fes('guardarFila', ['Comptes', v, nom || ''], 'Desat ✓'), nom ? () => fes('esborrarFila', ['Comptes', nom], 'Esborrat') : null);
+}
+function obreLlista(p) {
+  const esCat = p === 'Categories', ll = esCat ? DD.categories.filter(c => c.Nom !== PC) : DD.fixos;
+  obre('<h3>' + (esCat ? 'Categories i límits' : 'Despeses i ingressos fixos') + '</h3>' + (ll.length ? '' : '<div class="empty">Afegeix el lloguer, la nòmina, subscripcions…</div>') +
+    ll.map((x, i) => '<button class="row" onclick="obreFila(\'' + p + '\',' + i + ')"><div class="ico">' + esc(esCat ? x.Icona : x.Tipus === I ? '💼' : '📅') + '</div><div class="mid"><b>' + esc(x.Nom) + '</b><small>' +
+      (esCat ? esc(x.Tipus) + (x.Pressupost ? ' · límit ' + eur0(x.Pressupost) + '/mes' : ' · sense límit') : esc(x.Tipus) + ' · dia ' + x.Dia + (x.Actiu === 'no' ? ' · aturat' : '')) + '</small></div>' + (esCat ? '<span class="muted">›</span>' : '<div class="amt">' + eur(x.Import) + '</div>') + '</button>').join('') +
+    '<button class="btn sec" style="margin-top:14px" onclick="obreFila(\'' + p + '\',-1)">' + (esCat ? 'Nova categoria' : 'Afegeix-ne un') + '</button>');
+}
+function obreFila(p, i) {
+  if (p === 'Categories') {
+    const ll = DD.categories.filter(c => c.Nom !== PC), c = i >= 0 ? ll[i] : { Tipus: D, Icona: '📦', Setmanal: 'sí' };
+    formulari(i >= 0 ? c.Nom : 'Nova categoria', [camp('Nom', 'Nom', 'text'), camp('Tipus', 'Tipus', 'text', { ops: [D, I, T] }), camp('Pressupost', 'Límit mensual (€). Buit si no en vols.', 'num'), camp('Icona', 'Icona', 'text'),
+      camp('Setmanal', 'Compta per al límit setmanal', 'text', { ops: ['sí', 'no'] }), camp('Paraules clau', 'Paraules clau per classificar sol (separades per comes)', 'area')],
+      c, async v => (await fes('guardarFila', ['Categories', v, i >= 0 ? c.Nom : ''], 'Desat ✓')) && (obreLlista(p), false), i >= 0 ? () => fes('esborrarFila', ['Categories', c.Nom], 'Esborrada') : null);
+  } else {
+    const f = i >= 0 ? DD.fixos[i] : { Tipus: D, Actiu: 'sí', Dia: 1 };
+    formulari(i >= 0 ? f.Nom : 'Nou fix', [camp('Nom', 'Nom', 'text', { p: 'Lloguer, nòmina, gimnàs…' }), camp('Tipus', 'Tipus', 'text', { ops: [D, I] }), camp('Import', 'Import (€)', 'num'), camp('Dia', 'Dia del mes', 'num'),
+      camp('Categoria', 'Categoria', 'text', { ops: [''].concat(DD.categories.map(c => c.Nom)) }), camp('Actiu', 'Actiu', 'text', { ops: ['sí', 'no'] })],
+      f, async v => (await fes('guardarFila', ['Fixos', Object.assign({ ID: f.ID || '' }, v)], 'Desat ✓')) && (obreLlista(p), false), i >= 0 ? () => fes('esborrarFila', ['Fixos', f.ID], 'Esborrat') : null);
+  }
+}
+
+/* ───────── Importador del banc ───────── */
+let IMP = [];
+function obreImportar() {
+  IMP = [];
+  obre('<h3>Importa moviments del banc</h3><p class="muted" style="font-size:14.5px;margin-top:0">Descarrega els moviments des d\'imagin (Excel o CSV) i tria el fitxer. Si el tornes a pujar, no es duplica res.</p>' +
+    '<input type="file" id="fi" accept=".csv,.txt,.xls,.xlsx" onchange="llegeixFitxer(this.files[0])"><div id="ipv"></div>');
+}
+function carregaXLSX() { return new Promise((ok, ko) => { if (window.XLSX) return ok(); const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => ko(new Error('No s\'ha pogut carregar el lector d\'Excel. Cal connexió.')); document.head.appendChild(s); }); }
+function parseCSV(text) {
+  const cap = text.split(/\r?\n/).slice(0, 15).join('\n'), n = c => cap.split(c).length;
+  const sep = [';', '\t', ',', '|'].sort((a, b) => n(b) - n(a))[0];
+  const files = []; let fila = [], cel = '', q = false;
+  for (let i = 0; i < text.length; i++) { const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cel += '"'; i++; } else q = false; } else cel += ch; }
+    else if (ch === '"') q = true; else if (ch === sep) { fila.push(cel); cel = ''; }
+    else if (ch === '\n') { fila.push(cel); files.push(fila); fila = []; cel = ''; } else if (ch !== '\r') cel += ch; }
+  if (cel !== '' || fila.length) { fila.push(cel); files.push(fila); }
+  return files;
+}
+function aDataISO(v) {
+  if (v == null || v === '') return '';
+  if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)).toISOString().slice(0, 10);
+  const s = String(v).trim(); let m;
+  if ((m = /^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/.exec(s))) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+  if ((m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})/.exec(s))) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  return '';
+}
+function aImport(v) {
+  if (typeof v === 'number') return v;
+  let s = String(v == null ? '' : v).replace(/[^\d.,+\-−]/g, '').replace('−', '-'); if (!/\d/.test(s)) return NaN;
+  const pc = s.lastIndexOf(','), pp = s.lastIndexOf('.');
+  if (pc >= 0 && pp >= 0) s = pc > pp ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (pc >= 0) s = s.replace(',', '.');
+  else if (/^[+-]?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  return parseFloat(s);
+}
+/** Troba les columnes de data, concepte i import en qualsevol extracte. */
+function detecta(M) {
+  let h = -1;
+  for (let i = 0; i < Math.min(M.length, 40); i++) { const r = M[i].map(net);
+    if (r.some(c => /fecha|^data|date/.test(c)) && r.some(c => /import|cantidad|amount|cargo|debe|carrec|monto/.test(c))) { h = i; break; } }
+  let cD = -1, cC = -1, cI = -1, cCar = -1, cAb = -1, ini = 0;
+  if (h >= 0) { const r = M[h].map(net); ini = h + 1;
+    cD = r.findIndex(c => /(fecha|^data|date).*(oper|mov)/.test(c)); if (cD < 0) cD = r.findIndex(c => /fecha|^data|date/.test(c));
+    cC = r.findIndex(c => /concept|descrip|detall|movim|observ/.test(c) && !/fecha|^data/.test(c));
+    cI = r.findIndex(c => /^import|cantidad|amount|monto/.test(c) && !/saldo/.test(c));
+    cCar = r.findIndex(c => /cargo|debe|carrec|debit/.test(c)); cAb = r.findIndex(c => /abono|haber|abonament|credit/.test(c));
+  } else { // sense capçalera: es dedueix pel contingut
+    const mostra = M.filter(r => r.some(c => aDataISO(c))).slice(0, 30), nc = Math.max.apply(null, mostra.map(r => r.length).concat([0]));
+    const pct = (j, f) => mostra.filter(r => f(r[j])).length / (mostra.length || 1);
+    for (let j = 0; j < nc; j++) { if (cD < 0 && pct(j, c => !!aDataISO(c)) > .6) cD = j; }
+    for (let j = 0; j < nc; j++) { if (j !== cD && cI < 0 && pct(j, c => !aDataISO(c) && /^[+\-−]?[\d.]+,\d{2}\s*€?$|^-?\d+(\.\d+)?$/.test(String(c == null ? '' : c).trim())) > .6) cI = j; }
+    let millor = 0; for (let j = 0; j < nc; j++) { const l = mostra.reduce((s, r) => s + (/[a-z]{3}/i.test(String(r[j] || '')) ? String(r[j]).length : 0), 0); if (l > millor) { millor = l; cC = j; } }
+  }
+  if (cD < 0 || (cI < 0 && cCar < 0)) return null;
+  const out = [];
+  for (let i = ini; i < M.length; i++) { const r = M[i], data = aDataISO(r[cD]); if (!data) continue;
+    let imp = cI >= 0 ? aImport(r[cI]) : NaN;
+    if (isNaN(imp) || cI < 0) { const car = cCar >= 0 ? aImport(r[cCar]) : NaN, ab = cAb >= 0 ? aImport(r[cAb]) : NaN; imp = (isNaN(ab) ? 0 : Math.abs(ab)) - (isNaN(car) ? 0 : Math.abs(car)); }
+    if (!imp) continue;
+    out.push({ data: data, concepte: String(cC >= 0 && r[cC] != null ? r[cC] : '').replace(/\s+/g, ' ').trim(), imp: Math.round(imp * 100) / 100 }); }
+  return out;
+}
+async function llegeixFitxer(f) {
+  if (!f) return; const pv = $('#ipv'); pv.innerHTML = '<div class="empty">Llegint…</div>';
+  try {
+    let M;
+    if (/\.(csv|txt)$/i.test(f.name)) { const buf = await f.arrayBuffer(); let t = new TextDecoder('utf-8').decode(buf); if (t.indexOf('�') >= 0) t = new TextDecoder('windows-1252').decode(buf); M = parseCSV(t.replace(/^﻿/, '')); }
+    else { await carregaXLSX(); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }); M = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' }); }
+    IMP = detecta(M) || [];
+    if (!IMP.length) { pv.innerHTML = '<div class="empty">No he sabut trobar les columnes de data i import en aquest fitxer.</div>'; return; }
+    const des = IMP.filter(x => x.imp < 0), ing = IMP.filter(x => x.imp > 0);
+    pv.innerHTML = '<p style="font-size:14.5px"><b>' + IMP.length + ' moviments</b> del ' + diaCurt(IMP.map(x => x.data).sort()[0]) + ' al ' + diaCurt(IMP.map(x => x.data).sort().pop()) + '<br><span class="muted">' + des.length + ' despeses (' + eur(-des.reduce((s, x) => s + x.imp, 0)) + ') i ' + ing.length + ' ingressos (' + eur(ing.reduce((s, x) => s + x.imp, 0)) + ')</span></p>' +
+      IMP.slice(0, 4).map(x => '<div class="row"><div class="mid"><b>' + esc(x.concepte || '(sense concepte)') + '</b><small>' + diaCurt(x.data) + '</small></div><div class="amt ' + (x.imp > 0 ? 'ok' : '') + '">' + eur(x.imp) + '</div></div>').join('') +
+      '<button class="btn" style="margin-top:14px" onclick="importa(this)">Importa\'ls</button>';
+  } catch (e) { pv.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; }
+}
+async function importa(b) {
+  b.disabled = true; b.textContent = 'Important…';
+  try { const r = await api('importarMoviments', [IMP]); tanca(); toast(r.importats + ' importats' + (r.duplicats ? ', ' + r.duplicats + ' ja hi eren' : ''), 4000); pinta(); }
+  catch (e) { toast('Error: ' + e.message, 4000); b.disabled = false; b.textContent = 'Importa\'ls'; }
+}
+
+/* ───────── Arrencada ───────── */
+(function () {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('u') && h.get('k')) { CFG = { u: h.get('u'), k: h.get('k') }; LS.set('cfg', CFG); history.replaceState(null, '', location.pathname + location.search); }
+  const v = new URLSearchParams(location.search).get('v');
+  pinta();
+  if (CFG && DD && (v === 'despesa' || v === 'veu')) obreMoviment(null, v === 'veu');
+  carrega();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && CFG && Date.now() - (carrega.t || 0) > 60000) { carrega.t = Date.now(); buidaCua(true).then(() => api('ping')).then(pinta).catch(() => {}); } });
+})();
+</script>
+</body>
+</html>
