@@ -95,7 +95,7 @@ nav .fab{flex:none;width:58px;height:58px;border-radius:50%;margin:-22px 6px 0;f
 #sheet{width:100%;max-width:560px;max-height:94vh;overflow:auto;border-radius:26px 26px 0 0;background:var(--glass2);
   padding:10px 18px calc(18px + env(safe-area-inset-bottom));animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
-#sheet .grab{width:40px;height:5px;border-radius:9px;background:var(--track);margin:0 auto 12px}
+#sheet .grab{width:44px;height:5px;border-radius:9px;background:var(--track);margin:0 auto 12px}
 #sheet h3{margin:0 0 14px;font-size:19px;display:flex;justify-content:space-between;align-items:center}
 label{display:block;font-size:12.5px;font-weight:650;color:var(--ink2);margin:12px 0 6px}
 input,select,textarea{width:100%;padding:12px 14px;border-radius:14px;border:1px solid var(--track);background:var(--glass);outline:none}
@@ -242,7 +242,7 @@ function pintaNav() {
 }
 /* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
 let FULL = false, POPS = 0, SWR = null;
-const APP_VERSIO = '1.4.1';
+const APP_VERSIO = '1.4.2';
 async function actualitzaApp() {
   toast('Buscant la versió nova…', 4000);
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
@@ -255,6 +255,29 @@ function ves(v) {
   else if (abans !== 'inici' && v === 'inici' && history.state && history.state.v) { POPS++; history.back(); }
   if (v === 'informe') { INF = null; carregaInforme(); } pinta(); scrollTo(0, 0);
 }
+/* Tancar un full lliscant cap avall des de la part de dalt (o des de qualsevol lloc si ja és a dalt de tot) */
+(() => {
+  const sh = $('#sheet'); let y0 = null, dy = 0, t0 = 0;
+  sh.addEventListener('touchstart', e => {
+    const t = e.touches[0], dalt = t.clientY - sh.getBoundingClientRect().top < 90, tg = e.target.tagName;
+    y0 = e.touches.length === 1 && (dalt || (sh.scrollTop <= 0 && tg !== 'INPUT' && tg !== 'SELECT' && tg !== 'TEXTAREA')) ? t.clientY : null; dy = 0; t0 = Date.now();
+    if (y0 !== null && !dalt && sh.scrollTop > 0) y0 = null;
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy > 6 && sh.scrollTop <= 0) { sh.style.transition = 'none'; sh.style.transform = 'translateY(' + dy + 'px)'; if (e.cancelable) e.preventDefault(); }
+    else if (dy < 0) { y0 = null; sh.style.transform = ''; }
+  }, { passive: false });
+  const fi = () => {
+    if (y0 === null) return; y0 = null;
+    const tanco = dy > 110 || (dy > 45 && Date.now() - t0 < 280);
+    sh.style.transition = 'transform .18s ease';
+    if (tanco) { sh.style.transform = 'translateY(100%)'; setTimeout(() => { sh.style.transition = ''; sh.style.transform = ''; if ($('#ov').classList.contains('on')) tanca(); }, 170); }
+    else { sh.style.transform = ''; setTimeout(() => { sh.style.transition = ''; }, 200); }
+  };
+  sh.addEventListener('touchend', fi); sh.addEventListener('touchcancel', fi);
+})();
 window.addEventListener('popstate', () => {
   if (POPS > 0) { POPS--; return; }
   if (FULL) { tanca(true); return; }
