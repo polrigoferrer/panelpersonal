@@ -242,7 +242,7 @@ function pintaNav() {
 }
 /* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
 let FULL = false, POPS = 0, SWR = null;
-const APP_VERSIO = '1.4.2';
+const APP_VERSIO = '1.5';
 async function actualitzaApp() {
   toast('Buscant la versió nova…', 4000);
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
@@ -382,16 +382,28 @@ function vEstalvi() {
     (v11 ? '<div class="two" style="margin-top:12px"><button class="btn" onclick="obreMoviment(null,false,T)">🔄 Traspàs</button><button class="btn sec" onclick="obreCompte()">Nou compte</button></div><p class="muted" style="font-size:12.5px;margin:10px 0 0">Els saldos es mouen sols amb el que apuntes. Si algun no quadra, toca\'l i posa-hi el saldo real.</p>' :
       '<button class="btn sec" style="margin-top:12px" onclick="obreCompte()">Afegeix un compte</button>') + '</div>';
   if (v11) {
-    const pv = DD.provisions;
-    h += '<div class="card glass"><h2>Càrrecs previstos</h2>';
+    const pv = DD.provisions, v12 = V12(), vella = v12 && resVella(), senseRes = v12 ? anuals().filter(x => !resDe(x.ID)) : [];
+    if (v12) sincReserves();
+    h += '<div class="card glass"><h2>Reserves obligatòries i càrrecs previstos</h2>';
+    if (vella && senseRes.length) h += '<div class="avis">Ara tens una sola guardiola «' + esc(vella.Nom) + '» (' + eur(vella.Estalviat) + ') per a ' + senseRes.length + ' pagaments diferents. <button class="link" onclick="converteixReserva(this)">Separa-la: una reserva per a cada un</button></div>';
     if (!pv.items.length) h += '<div class="empty">Apunta aquí les assegurances i les despeses grans que saps que vindran. Et diré quant has d\'apartar cada mes.</div>';
     pv.items.forEach(x => {
+      const g = v12 && x.repeteix === 'Cada any' ? resDe(x.ID) : null;
+      if (g) {
+        const te = g.Estalviat || 0, falta = Math.round((x.acumulat - te) * 100) / 100, sobra = Math.round((te - x.acumulat) * 100) / 100, pc = Math.min(100, te / x.imp * 100), on = Math.min(100, x.acumulat / x.imp * 100);
+        h += '<div class="cat"><div class="l"><button onclick="obrePrevist(\'' + esc(x.ID) + '\')" style="text-align:left"><b>🛡️ ' + esc(x.nom) + '</b></button><span><b>' + eur(te) + '</b> <span class="muted">/ ' + eur(x.imp) + '</span></span></div>' +
+          '<div class="bar" style="position:relative"><i style="width:' + pc + '%;background:' + (falta > 0.5 ? 'var(--warn)' : 'var(--ok)') + '"></i><span style="position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink);opacity:.55;left:' + on + '%"></span></div>' +
+          '<div class="l" style="margin-top:6px"><small class="muted">' + diaCurt(x.data) + ' ' + x.data.slice(0, 4) + ' · ' + diesText(x.dies) + ' · <b>' + eur(quotaRes(x)) + '</b>/mes</small><span><button class="link" onclick="obreAportar(\'' + esc(g.ID) + '\')">+ Aportar</button> · <button class="link" onclick="obreTreu(\'' + esc(g.ID) + '\',' + Math.max(0, sobra) + ')">Treure</button></span></div>' +
+          '<small style="display:block;margin-top:4px" class="' + (falta > 0.5 ? 'bad' : 'muted') + '">' + (falta > 0.5 ? 'Avui hi hauries de tenir ' + eur(x.acumulat) + ': et falten <b>' + eur(falta) + '</b>.' : sobra > x.imp / 12 + 0.5 ? 'Hi tens ' + eur(sobra) + ' de més. Si ja l\'has pagat, toca «Treure».' : 'Vas al dia ✓ (avui toca tenir-hi ' + eur(x.acumulat) + ')') + '</small></div>';
+        return;
+      }
       const pct = x.repeteix === 'Cada any' ? Math.min(100, x.acumulat / x.imp * 100) : 0;
       h += '<div class="cat"><div class="l"><button onclick="obrePrevist(\'' + esc(x.ID) + '\')" style="text-align:left"><b>🛡️ ' + esc(x.nom) + '</b></button><span><b>' + eur(x.imp) + '</b></span></div>' +
         (x.repeteix === 'Cada any' ? '<div class="bar"><i style="width:' + pct + '%;background:var(--warn)"></i></div>' : '') +
-        '<div class="l" style="margin-top:6px"><small class="muted">' + diaCurt(x.data) + ' ' + x.data.slice(0, 4) + ' · ' + (x.dies < 0 ? 'pendent de pagar' : diesText(x.dies)) + '</small>' + (x.reserva ? '<button class="link" onclick="obrePagat(\'' + esc(x.ID) + '\')">Reservat · marca com a pagat</button>' : '<small class="muted">aparta <b>' + eur(x.mensual) + '</b>/mes' + (x.acumulat > 0 ? ' · ara: ' + eur0(x.acumulat) : '') + '</small>') + '</div></div>';
+        '<div class="l" style="margin-top:6px"><small class="muted">' + diaCurt(x.data) + ' ' + x.data.slice(0, 4) + ' · ' + (x.dies < 0 ? 'pendent de pagar' : diesText(x.dies)) + '</small>' + (x.reserva ? '<button class="link" onclick="obrePagat(\'' + esc(x.ID) + '\')">Reservat · marca com a pagat</button>' : '<small class="muted">aparta <b>' + eur(x.mensual) + '</b>/mes' + (x.acumulat > 0 ? ' · ara: ' + eur0(x.acumulat) : '') + '</small>') + '</div>' +
+        (v12 && x.repeteix === 'Cada any' && !vella ? '<button class="link" style="margin-top:4px" onclick="creaReserva(\'' + esc(x.ID) + '\')">Crea-li una reserva pròpia</button>' : '') + '</div>';
     });
-    if (pv.items.length) h += '<table class="prev"><tr><td>Has d\'apartar cada mes</td><td><b>' + eur(pv.mensual) + '</b></td></tr><tr><td>Hauries de tenir guardat ara</td><td><b>' + eur(pv.acumulat) + '</b></td></tr></table>';
+    if (pv.items.length) h += '<table class="prev"><tr><td>Has d\'apartar cada mes</td><td><b>' + eur(pv.mensual) + '</b></td></tr><tr><td>Hauries de tenir guardat ara</td><td><b>' + eur(pv.acumulat) + '</b></td></tr>' + (v12 && DD.objectius.some(esRes) ? '<tr><td>Tens guardat a les reserves</td><td><b>' + eur(DD.objectius.filter(esRes).reduce((t, o) => t + (o.Estalviat || 0), 0)) + '</b></td></tr>' : '') + '</table>';
     h += '<button class="btn sec" style="margin-top:12px" onclick="obrePrevist()">Nou càrrec previst (cada any)</button>' + (V13() ? '<button class="btn sec" style="margin-top:10px" onclick="obrePrevist(null,true)">📌 Reserva una despesa d\'aquest mes</button>' : '') + '</div>';
   }
   h += '<div class="card glass"><h2>Objectius</h2>';
@@ -402,8 +414,9 @@ function vEstalvi() {
     if (pl.total > 0) h += '<button class="btn ' + (pl.fetAquestMes ? 'sec' : '') + '" style="margin-bottom:14px" onclick="obreRepartir({mensual:' + (pl.fetAquestMes ? 'false' : 'true') + '})">' + (pl.saltat ? '⏸️ Aquest mes no estalvies · reparteix igualment' : pl.fetAquestMes ? '✅ Estalvi del mes repartit · reparteix-ne més' : '💰 Reparteix l\'estalvi del mes (' + eur0(pl.total) + ')') + '</button>' +
       (pl.fetAquestMes ? '' : '<p style="text-align:center;margin:-6px 0 14px"><button class="link" onclick="saltaMes()">Aquest mes no estalvio</button></p>');
   }
-  if (!DD.objectius.length) h += '<div class="empty">Crea el teu primer objectiu d\'estalvi.</div>';
-  DD.objectius.forEach(o => {
+  const objsE = DD.objectius.filter(o => !esRes(o));
+  if (!objsE.length) h += '<div class="empty">Crea el teu primer objectiu d\'estalvi.</div>';
+  objsE.forEach(o => {
     const pct = o.Meta > 0 ? Math.min(100, o.Estalviat / o.Meta * 100) : 0;
     let nota = '';
     if (o['Data límit'] && o.Estalviat < o.Meta) {
@@ -416,7 +429,7 @@ function vEstalvi() {
         (o.estimat === 'fet' ? ' · complet ✓' : o.estimat ? ' · hi arribes ' + (/^[aeiou]/.test(nomMes(o.estimat)) ? "l'" : 'el ') + nomMes(o.estimat) + (lim && o.estimat > lim ? ' <span class="bad">(tard: el vols per al ' + nomMes(lim) + ')</span>' : '') : o.Meta > 0 ? ' · sense aportació prevista' : '');
     }
     h += '<div class="cat"><div class="l"><button onclick="obreObjectiu(\'' + esc(o.ID) + '\')" style="text-align:left"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b></button><span><b>' + eur0(o.Estalviat) + '</b> <span class="muted">/ ' + eur0(o.Meta) + '</span></span></div>' +
-      '<div class="bar"><i style="width:' + pct + '%;background:var(--ok)"></i></div><div class="l" style="margin-top:6px"><small class="muted">' + Math.round(pct) + ' %' + nota + '</small><button class="link" onclick="obreAportar(\'' + esc(o.ID) + '\')">+ Aportar</button></div></div>';
+      '<div class="bar"><i style="width:' + pct + '%;background:var(--ok)"></i></div><div class="l" style="margin-top:6px"><small class="muted">' + Math.round(pct) + ' %' + nota + '</small><span><button class="link" onclick="obreAportar(\'' + esc(o.ID) + '\')">+ Aportar</button>' + (V12() && o.Estalviat > 0 ? ' · <button class="link" onclick="obreTreu(\'' + esc(o.ID) + '\')">Treure</button>' : '') + '</span></div></div>';
   });
   h += (V12() ? '<button class="btn" style="margin-top:12px" onclick="obrePla()">🎚️ Pla d\'estalvi mensual</button>' : '') + '<button class="btn sec" style="margin-top:10px" onclick="obreObjectiu()">Nou objectiu</button></div>';
   if (V12()) {
@@ -642,7 +655,62 @@ function obreObjectiu(id) {
   ['meta', 'estalviat', 'datalimit', 'mensual'].forEach(k => { const e = $('#f_' + k); e.addEventListener('input', calcObj); e.addEventListener('change', calcObj); });
   calcObj();
 }
-let OBJ = '', PLA = null;
+let OBJ = '', PLA = null, TRE = null, SINC = false;
+/* Reserves obligatòries: cada càrrec anual (assegurances…) té la seva pròpia guardiola, enllaçada per l'ID "res-<ID del càrrec>".
+   Són objectius a la fulla (els diners són a Estalvis), però a l'app surten a part i no compten com a objectius d'estalvi. */
+const esRes = o => String(o.ID).indexOf('res-') === 0;
+const resDe = id => DD.objectius.find(o => o.ID === 'res-' + id);
+const anuals = () => ((DD.provisions && DD.provisions.items) || []).filter(x => x.repeteix === 'Cada any');
+const quotaRes = x => Math.round(x.imp / 12 * 100) / 100;
+const fitxaRes = (x, guardat) => ({ ID: 'res-' + x.ID, Nom: x.nom, Meta: x.imp, Estalviat: guardat, 'Data límit': x.data, Icona: '🛡️', Mensual: quotaRes(x), Nota: 'Reserva obligatòria' });
+const resVella = () => DD.objectius.find(o => !esRes(o) && /asseguran|reserva obligat/i.test(o.Nom));
+async function creaReserva(id) {
+  const x = anuals().find(y => y.ID === id); if (!x) return;
+  await fes('guardarFila', ['Objectius', fitxaRes(x, 0)], 'Reserva creada ✓');
+}
+/** Passa l'objectiu únic «Reserva assegurances» a una reserva per a cada càrrec, repartint el que hi ha segons el que tocaria tenir avui. */
+async function converteixReserva(b) {
+  const vella = resVella(), its = anuals().filter(x => !resDe(x.ID)); if (!vella || !its.length) return;
+  b.disabled = true; b.textContent = 'Separant…';
+  const base = vella.Estalviat || 0, pes = its.map(x => x.acumulat > 0 ? x.acumulat : 0), sp = pes.reduce((a, c) => a + c, 0);
+  let queda = base;
+  const parts = its.map((x, i) => { let v = sp > 0 ? Math.round(base * pes[i] / sp * 100) / 100 : 0; v = Math.min(v, x.imp, queda); queda = Math.round((queda - v) * 100) / 100; return v; });
+  for (let i = 0; i < its.length && queda > 0.004; i++) { const mes = Math.min(queda, Math.round((its[i].imp - parts[i]) * 100) / 100); if (mes > 0) { parts[i] = Math.round((parts[i] + mes) * 100) / 100; queda = Math.round((queda - mes) * 100) / 100; } }
+  try {
+    for (let i = 0; i < its.length; i++) await api('guardarFila', ['Objectius', fitxaRes(its[i], parts[i])], true);
+    await api('esborrarFila', ['Objectius', vella.ID]);
+    toast('Fet: una reserva per a cada assegurança ✓', 3000); pinta();
+  } catch (e) { toast('No s\'ha pogut acabar: ' + e.message, 4000); try { await api('ping'); } catch (e2) {} pinta(); }
+}
+/** Si canvies l'import o la data d'un càrrec, la seva reserva es posa al dia sola. */
+async function sincReserves() {
+  if (SINC || !navigator.onLine) return;
+  const canvis = anuals().map(x => [x, resDe(x.ID)]).filter(y => y[1] && (Math.abs(y[1].Meta - y[0].imp) > 0.004 || Math.abs((y[1].Mensual || 0) - quotaRes(y[0])) > 0.004 || y[1]['Data límit'] !== y[0].data || y[1].Nom !== y[0].nom));
+  if (!canvis.length) return;
+  SINC = true;
+  try { for (const y of canvis) await api('guardarFila', ['Objectius', { ID: y[1].ID, Nom: y[0].nom, Meta: y[0].imp, Mensual: quotaRes(y[0]), 'Data límit': y[0].data }, y[1].ID], true); await api('ping'); pinta(); } catch (e) {}
+  setTimeout(() => { SINC = false; }, 15000);
+}
+function obreTreu(id, suggerit) {
+  const o = DD.objectius.find(x => x.ID === id), r = rols(); if (!o) return;
+  if (!r.estalvi) return toast('No tens cap compte de tipus Estalvi');
+  TRE = { id: id, desti: r.efectiu || r.banc, max: o.Estalviat || 0 };
+  obre('<h3>Treu diners de «' + esc(o.Nom) + '»</h3><p class="muted" style="font-size:14.5px;margin-top:0">Hi tens ' + eur(o.Estalviat) + '. Els diners surten d\'Estalvis i tornen al compte que triïs' + (esRes(o) ? ', per exemple quan ja has pagat l\'assegurança' : '') + '.</p>' +
+    '<label>Quant en treus (€)</label><input id="tq" inputmode="decimal" value="' + (suggerit > 0 ? String(Math.min(suggerit, TRE.max)).replace('.', ',') : '') + '"><label>Cap a on van</label><div class="chips">' +
+    DD.comptes.map((c, i) => [c, i]).filter(y => y[0].Nom !== r.estalvi).map(y => '<button class="chip ' + (TRE.desti === y[0].Nom ? 'on' : '') + '" onclick="TRE.desti=DD.comptes[' + y[1] + '].Nom;[...this.parentNode.children].forEach(b=>b.classList.toggle(\'on\',b===this))">' + esc(y[0].Nom) + '</button>').join('') +
+    '</div><button class="btn" style="margin-top:16px" onclick="desaTreu(this)">Treu-los</button>');
+}
+async function desaTreu(b) {
+  const imp = Math.round((parseFloat(String($('#tq').value).replace(',', '.')) || 0) * 100) / 100, o = DD.objectius.find(x => x.ID === TRE.id), r = rols();
+  if (!(imp > 0)) return toast('Posa quant en treus');
+  if (imp > TRE.max + 0.004) return toast('Només hi tens ' + eur(TRE.max), 3000);
+  b.disabled = true; b.textContent = 'Desant…';
+  try {
+    await api('guardarMoviment', [{ id: idNou(), nou: true, data: avuiLocal(), tipus: T, imp: imp, concepte: 'Surt de: ' + o.Nom, compte: r.estalvi, desti: TRE.desti }], true);
+    await api('repartir', [{ id: idNou(), total: 0, parts: [{ id: TRE.id, imp: -imp }], data: avuiLocal(), nota: 'Retirada' }]);
+    toast(eur(imp) + ' cap a ' + TRE.desti + ' ✓'); tanca(); pinta();
+  } catch (e) { toast('No s\'ha pogut desar: ' + e.message, 4000); b.disabled = false; b.textContent = 'Treu-los'; }
+}
 /** Mes en què s'arriba a un objectiu posant-hi "men" cada mes, comptant els seus ingressos extra previstos. */
 function estimaMes(o, men) {
   const ara = avuiLocal(), m0 = ara.slice(0, 7); let est = o.Estalviat || 0;
@@ -661,7 +729,8 @@ function estimaMes(o, men) {
   return '';
 }
 function obrePla() {
-  const objs = DD.objectius.filter(o => !(o.Meta > 0) || o.Estalviat < o.Meta - 0.005);
+  const objs = DD.objectius.filter(o => !esRes(o) && (!(o.Meta > 0) || o.Estalviat < o.Meta - 0.005));
+  const qRes = DD.objectius.filter(esRes).reduce((t, o) => t + (o.Mensual || 0), 0);
   if (!objs.length) return toast('Primer crea un objectiu d\'estalvi');
   const total = Number((DD.config || {}).objectiu_estalvi_mensual) || 0, ing = Number((DD.config || {}).ingres_mensual_previst) || 0;
   const mx = Math.max(Math.ceil((ing || 2000) / 100) * 100, Math.ceil(total / 100) * 100);
@@ -671,6 +740,7 @@ function obrePla() {
   obre('<h3>Pla d\'estalvi mensual</h3><label>1. Quant vols estalviar cada mes (€)</label>' + fila('pt', total, mx, 10) +
     '<p id="pti" class="muted" style="font-size:13.5px;margin:6px 0 0"></p><label style="margin-top:16px">2. Com ho reparteixes (ha de sumar el total)</label>' +
     objs.map((o, i) => '<div class="cat" style="margin-top:10px"><div class="l"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b><small class="muted">' + eur0(o.Estalviat) + (o.Meta > 0 ? ' de ' + eur0(o.Meta) : '') + '</small></div>' + fila('pp' + i, o.Mensual || 0, Math.max(mx, o.Mensual || 0), 5) + '<small id="pe' + i + '" class="muted" style="display:block;margin-top:2px"></small></div>').join('') +
+    (qRes > 0 ? '<p class="muted" style="font-size:13.5px;margin:14px 0 0">🛡️ A part d\'això, cada mes s\'aparten <b>' + eur(qRes) + '</b> per a les reserves obligatòries (assegurances). No es poden treure del repartiment.</p>' : '') +
     '<p id="ps" style="font-size:14.5px;margin:14px 0 0"></p><button class="btn" id="pb" style="margin-top:14px" onclick="desaPla(this)">Desa el pla</button>' +
     '<p class="muted" style="font-size:12.5px;margin:10px 0 0">Mou les barres o escriu l\'import. Les dates són aproximades: quan acabis un objectiu, la seva quota passa al següent i hi arribaràs abans. És el pla: els diners només es mouen quan confirmes el repartiment en cobrar.</p>');
   calcPla();
@@ -725,7 +795,7 @@ function calcObj() {
   const n = k => parseFloat(String($('#f_' + k).value).replace(',', '.')) || 0, el = $('#oc'); if (!el) return;
   const meta = n('meta'), est = n('estalviat'), men = n('mensual'), data = $('#f_datalimit').value, ara = avuiLocal(), rg = $('#or');
   if (rg) { if (men > Number(rg.max)) rg.max = Math.ceil(men / 50) * 50; if (document.activeElement !== rg) rg.value = men; $('#omv').textContent = (men % 1 ? eur(men) : eur0(men)) + ' / mes'; }
-  const altres = DD.objectius.filter(o => o.ID !== OBJ && (!(o.Meta > 0) || o.Estalviat < o.Meta - 0.005)).reduce((t, o) => t + (o.Mensual || 0), 0);
+  const altres = DD.objectius.filter(o => o.ID !== OBJ && !esRes(o) && (!(o.Meta > 0) || o.Estalviat < o.Meta - 0.005)).reduce((t, o) => t + (o.Mensual || 0), 0);
   let h = '';
   if (!(meta > 0)) h = '';
   else if (est >= meta - 0.005) h = 'Ja hi has arribat ✓';
@@ -755,7 +825,7 @@ function obreCompte(nom) {
 let REP = null, PAG = null;
 function obreRepartir(op) {
   op = op || {}; const pl = DD.pla, r = rols();
-  const objs = DD.objectius.filter(o => !(o.Meta > 0) || o.Estalviat < o.Meta - 0.005);
+  const objs = DD.objectius.filter(o => !(o.Meta > 0) || o.Estalviat < o.Meta - 0.005).sort((a, b) => (esRes(b) ? 1 : 0) - (esRes(a) ? 1 : 0));
   if (!objs.length) return toast('Primer crea un objectiu d\'estalvi');
   if (!op.assigna && !r.estalvi) return toast('Primer crea un compte de tipus Estalvi');
   const prop = {}; if (op.mensual) pl.proposta.forEach(x => { prop[x.id] = x.imp; });
@@ -767,7 +837,7 @@ function obreRepartir(op) {
     (op.assigna ? '<p class="muted" style="font-size:14.5px;margin-top:0">Aquests diners ja són al compte d\'estalvi. Només cal dir per a què són.</p><input type="hidden" id="rt" value="' + total + '">' :
       '<label>Quant passes a Estalvis (€)</label><input id="rt" inputmode="decimal" value="' + esc(String(total).replace('.', ',')) + '" oninput="sumaRep()"><label>D\'on surten</label><div class="chips">' +
       comptes.map(x => '<button class="chip ' + (REP.origen === x[0].Nom ? 'on' : '') + '" onclick="REP.origen=DD.comptes[' + x[1] + '].Nom;[...this.parentNode.children].forEach(b=>b.classList.toggle(\'on\',b===this))">' + esc(x[0].Nom) + '</button>').join('') + '</div>') +
-    '<label>Per a què</label>' + objs.map((o, i) => '<div class="row" style="padding:6px 0"><div class="mid"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b><small>' + eur0(o.Estalviat) + (o.Meta > 0 ? ' de ' + eur0(o.Meta) : '') + '</small></div><input id="rp_' + i + '" inputmode="decimal" style="width:110px;text-align:right" placeholder="0" value="' + (prop[o.ID] ? String(prop[o.ID]).replace('.', ',') : '') + '" oninput="sumaRep()"></div>').join('') +
+    '<label>Per a què</label>' + objs.map((o, i) => '<div class="row" style="padding:6px 0"><div class="mid"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b><small>' + eur0(o.Estalviat) + (o.Meta > 0 ? ' de ' + eur0(o.Meta) : '') + (esRes(o) ? ' · reserva obligatòria' : '') + '</small></div><input id="rp_' + i + '" inputmode="decimal" style="width:110px;text-align:right" placeholder="0" value="' + (prop[o.ID] ? String(prop[o.ID]).replace('.', ',') : '') + '" oninput="sumaRep()"></div>').join('') +
     '<p id="rs" class="muted" style="font-size:14px;margin:10px 0 0"></p><button class="btn" style="margin-top:14px" id="rb" onclick="desaRepartir(this)">Confirma</button>' + (op.mensual ? '<button class="btn sec" style="margin-top:10px" onclick="saltaMes(true)">Aquest mes no estalvio</button>' : ''));
   sumaRep();
 }
