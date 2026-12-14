@@ -153,6 +153,7 @@ const net = s => String(s == null ? '' : s).toLowerCase().normalize('NFD').repla
 const num = v => { if (typeof v === 'number') return v; const n = parseFloat(String(v == null ? '' : v).replace(/\s|€/g, '').replace(',', '.')); return isNaN(n) ? 0 : n; };
 const avuiLocal = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const MESOS = ['gener', 'febrer', 'març', 'abril', 'maig', 'juny', 'juliol', 'agost', 'setembre', 'octubre', 'novembre', 'desembre'];
+const elMes = m => { const n = nomMes(m); return (/^[aeiou]/.test(n) ? "l'" : 'el ') + n; };
 const nomMes = (m, curt) => { const p = m.split('-'); const n = MESOS[Number(p[1]) - 1]; return curt ? n.slice(0, 3) : n + ' ' + p[0]; };
 const diaCurt = d => { const p = d.split('-'); return Number(p[2]) + ' ' + MESOS[Number(p[1]) - 1].slice(0, 3); };
 const sumaMes = (m, n) => { const p = m.split('-'); const d = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1 + n, 1)); return d.toISOString().slice(0, 7); };
@@ -241,7 +242,7 @@ function pintaNav() {
 }
 /* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
 let FULL = false, POPS = 0, SWR = null;
-const APP_VERSIO = '1.3.1';
+const APP_VERSIO = '1.4';
 async function actualitzaApp() {
   toast('Buscant la versió nova…', 4000);
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
@@ -316,14 +317,13 @@ function vInici() {
   });
   h += '</div>';
   // Previsió a final de mes
-  if (actual && (r.despeses > 0 || p.fixosPendents > 0)) {
+  if (actual && (r.despeses > 0 || p.fixosPendents > 0 || p.reservat > 0)) {
     h += '<div class="card glass"><h2>Previsió a final de mes</h2><div class="two"><div><small class="muted">Despesa prevista</small><br><b style="font-size:20px">' + eur(p.despesesPrevistes) + '</b></div>' +
       '<div><small class="muted">Estalvi previst</small><br><b style="font-size:20px" class="' + (p.estalviPrevist >= 0 ? 'ok' : 'bad') + '">' + (p.ingressosPrevistos > 0 ? eur(p.estalviPrevist) : '—') + '</b></div></div>' +
       '<table class="prev"><tr><td>Ritme actual</td><td>' + eur(p.ritmeDiari) + ' / dia</td></tr>' +
       (p.objectiuEstalvi > 0 ? '<tr><td>Objectiu d\'estalvi</td><td>' + eur(p.objectiuEstalvi) + '</td></tr>' : '') +
       (p.provisions > 0 ? '<tr><td>Reserva per a càrrecs previstos</td><td>' + eur(p.provisions) + '</td></tr>' : '') +
-      (p.reservat > 0 ? '<tr><td>Reservat per a despeses previstes</td><td>' + eur(p.reservat) + '</td></tr>' : '') +
-      p.pendents.map(f => '<tr><td>Pendent dia ' + f.dia + ': ' + esc(f.nom) + (f.previst ? ' <small class="muted">(de la reserva)</small>' : '') + '</td><td>' + eur(f.imp) + '</td></tr>').join('') + '</table></div>';
+      p.pendents.map(f => '<tr><td>' + (f.reserva ? '📌 Reservat: ' : 'Pendent dia ' + f.dia + ': ') + esc(f.nom) + (f.previst && !f.reserva ? ' <small class="muted">(de la reserva)</small>' : '') + '</td><td>' + eur(f.imp) + '</td></tr>').join('') + '</table></div>';
   }
   // Historial
   const hi = DD.historial, mx = Math.max.apply(null, hi.map(x => Math.max(x.ingressos, x.despeses)).concat([1]));
@@ -395,7 +395,7 @@ function vEstalvi() {
     h += '<div class="cat"><div class="l"><button onclick="obreObjectiu(\'' + esc(o.ID) + '\')" style="text-align:left"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b></button><span><b>' + eur0(o.Estalviat) + '</b> <span class="muted">/ ' + eur0(o.Meta) + '</span></span></div>' +
       '<div class="bar"><i style="width:' + pct + '%;background:var(--ok)"></i></div><div class="l" style="margin-top:6px"><small class="muted">' + Math.round(pct) + ' %' + nota + '</small><button class="link" onclick="obreAportar(\'' + esc(o.ID) + '\')">+ Aportar</button></div></div>';
   });
-  h += '<button class="btn sec" style="margin-top:12px" onclick="obreObjectiu()">Nou objectiu</button></div>';
+  h += (V12() ? '<button class="btn" style="margin-top:12px" onclick="obrePla()">🎚️ Pla d\'estalvi mensual</button>' : '') + '<button class="btn sec" style="margin-top:10px" onclick="obreObjectiu()">Nou objectiu</button></div>';
   if (V12()) {
     const nomObj = id => { const o = DD.objectius.find(x => x.ID === id); return o ? o.Nom : 'el que li falti més'; };
     h += vCalendari(4, true);
@@ -431,6 +431,7 @@ function vMes() {
     '<div class="card glass">' + it('🎚️', 'Límits i sou', 'Límit setmanal, sou previst i objectiu d\'estalvi', 'obreAjustos()') +
     it('🏷️', 'Categories i límits', 'Límit mensual, icona i paraules clau de cada categoria', 'obreLlista(\'Categories\')') +
     it('📅', 'Despeses i ingressos fixos', 'Lloguer, nòmina, subscripcions… cada mes', 'obreLlista(\'Fixos\')') +
+    (V12() ? it('🎚️', 'Pla d\'estalvi mensual', 'Quant estalvies cada mes i com ho reparteixes', 'obrePla()') : '') +
     (V11() ? it('🛡️', 'Càrrecs previstos', 'Assegurances i despeses grans: quant apartar cada mes', 'ves(\'estalvi\')') : '') +
     it('🏦', 'Importa moviments d\'imagin', 'Puja l\'Excel o CSV que descarregues del banc', 'obreImportar()') +
     (DD.urlFull ? it('📗', 'Obre el full de càlcul', 'Totes les teves dades a Google Sheets', 'window.open(DD.urlFull,\'_blank\')') : '') + '</div>' +
@@ -607,7 +608,106 @@ function obreObjectiu(id) {
   const o = id ? DD.objectius.find(x => x.ID === id) : { Icona: '🎯' };
   formulari(id ? 'Edita l\'objectiu' : 'Nou objectiu', [camp('Nom', 'Nom', 'text', { p: 'Coixí per fer-me autònom' }), camp('Meta', 'Quant vols arribar a tenir (€)', 'num'), camp('Estalviat', 'Quant hi tens ara (€)', 'num'), camp('Data límit', 'Per a quan (opcional)', 'date'), camp('Icona', 'Icona', 'text')]
     .concat(V12() ? [camp('Mensual', 'Quant hi poses cada mes (€)', 'num', { p: 'Buit si no hi poses res fix' })] : []),
-    o, v => fes('guardarFila', ['Objectius', Object.assign({ ID: id || '' }, v)], 'Desat ✓'), id ? () => fes('esborrarFila', ['Objectius', id], 'Esborrat') : null);
+    o, v => fes('guardarFila', ['Objectius', Object.assign({ ID: id || '' }, v)], 'Desat ✓'), id ? () => fes('esborrarFila', ['Objectius', id], 'Esborrat') : null);  if (!V12()) return;
+  OBJ = id || '';
+  const fm = $('#f_mensual'), pla = Number((DD.config || {}).objectiu_estalvi_mensual) || 600, ara0 = parseFloat(String(fm.value).replace(',', '.')) || 0;
+  fm.insertAdjacentHTML('beforebegin', '<div class="l" style="display:flex;justify-content:space-between;align-items:baseline"><b id="omv" style="font-size:22px"></b><button class="link" onclick="const f=$(\'#f_mensual\');f.style.display=\'block\';f.focus()">Escriu l\'import</button></div>' +
+    '<input type="range" id="or" min="0" max="' + Math.max(pla, Math.ceil(ara0 / 50) * 50) + '" step="5" value="' + ara0 + '" style="width:100%;accent-color:var(--pri);margin:6px 0 2px">');
+  fm.style.display = 'none';
+  $('#or').addEventListener('input', () => { fm.value = $('#or').value; calcObj(); });
+  fm.insertAdjacentHTML('afterend', '<p id="oc" class="muted" style="font-size:13.5px;margin:8px 0 0"></p>');
+  ['meta', 'estalviat', 'datalimit', 'mensual'].forEach(k => { const e = $('#f_' + k); e.addEventListener('input', calcObj); e.addEventListener('change', calcObj); });
+  calcObj();
+}
+let OBJ = '', PLA = null;
+/** Mes en què s'arriba a un objectiu posant-hi "men" cada mes, comptant els seus ingressos extra previstos. */
+function estimaMes(o, men) {
+  const ara = avuiLocal(), m0 = ara.slice(0, 7); let est = o.Estalviat || 0;
+  if (!(o.Meta > 0)) return ''; if (est >= o.Meta - 0.005) return 'fet';
+  const ex = (DD.extres || []).filter(e => e.Actiu !== 'no' && e.Objectiu === o.ID && e.Data && e.Import > 0);
+  if (!(men > 0) && !ex.length) return '';
+  for (let i = 0; i <= 600; i++) {
+    const mes = sumaMes(m0, i); if (i > 0) est += men;
+    ex.forEach(e => {
+      const dif = (Number(mes.slice(0, 4)) - Number(e.Data.slice(0, 4))) * 12 + Number(mes.slice(5)) - Number(e.Data.slice(5, 7)), pas = e.Repeteix === 'Cada 6 mesos' ? 6 : e.Repeteix === 'Cada any' ? 12 : 0;
+      if (dif < 0 || (pas ? dif % pas !== 0 : dif !== 0) || (i === 0 && mes + e.Data.slice(7) < ara)) return;
+      est += e.Import;
+    });
+    if (est >= o.Meta - 0.005) return mes;
+  }
+  return '';
+}
+function obrePla() {
+  const objs = DD.objectius.filter(o => !(o.Meta > 0) || o.Estalviat < o.Meta - 0.005);
+  if (!objs.length) return toast('Primer crea un objectiu d\'estalvi');
+  const total = Number((DD.config || {}).objectiu_estalvi_mensual) || 0, ing = Number((DD.config || {}).ingres_mensual_previst) || 0;
+  const mx = Math.max(Math.ceil((ing || 2000) / 100) * 100, Math.ceil(total / 100) * 100);
+  PLA = { objs: objs, mx: mx };
+  const fila = (id, v, max, pas) => '<div style="display:flex;gap:10px;align-items:center"><input type="range" id="' + id + 'r" min="0" max="' + max + '" step="' + pas + '" value="' + v + '" style="flex:1;accent-color:var(--pri)" oninput="$(\'#' + id + '\').value=this.value;calcPla()">' +
+    '<input id="' + id + '" inputmode="decimal" value="' + String(v).replace('.', ',') + '" style="width:92px;text-align:right" oninput="calcPla(true)"></div>';
+  obre('<h3>Pla d\'estalvi mensual</h3><label>Quant vols estalviar cada mes (€)</label>' + fila('pt', total, mx, 10) +
+    '<p id="pti" class="muted" style="font-size:13.5px;margin:6px 0 0"></p><label style="margin-top:16px">Com ho reparteixes</label>' +
+    objs.map((o, i) => '<div class="cat" style="margin-top:10px"><div class="l"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b><small class="muted">' + eur0(o.Estalviat) + (o.Meta > 0 ? ' de ' + eur0(o.Meta) : '') + '</small></div>' + fila('pp' + i, o.Mensual || 0, Math.max(mx, o.Mensual || 0), 5) + '<small id="pe' + i + '" class="muted" style="display:block;margin-top:2px"></small></div>').join('') +
+    '<p id="ps" style="font-size:14.5px;margin:14px 0 0"></p><button class="btn" style="margin-top:14px" onclick="desaPla(this)">Desa el pla</button>' +
+    '<p class="muted" style="font-size:12.5px;margin:10px 0 0">Mou les barres o escriu l\'import. Les dates són aproximades: quan acabis un objectiu, la seva quota passa al següent i hi arribaràs abans. És el pla: els diners només es mouen quan confirmes el repartiment en cobrar.</p>');
+  calcPla();
+}
+function llegeixPla() {
+  const n = id => Math.max(0, parseFloat(String($('#' + id).value).replace(',', '.')) || 0);
+  return { total: n('pt'), parts: PLA.objs.map((o, i) => n('pp' + i)) };
+}
+function calcPla(escrit) {
+  const v = llegeixPla(), suma = v.parts.reduce((a, b) => a + b, 0), ing = Number((DD.config || {}).ingres_mensual_previst) || 0;
+  if (escrit) { $('#ptr').value = v.total; PLA.objs.forEach((o, i) => { $('#pp' + i + 'r').value = v.parts[i]; }); }
+  $('#pti').innerHTML = ing > 0 ? 'És el <b>' + Math.round(v.total / ing * 100) + ' %</b> del que cobres (' + eur0(ing) + '). Et quedarien ' + eur0(ing - v.total) + ' per a tota la resta.' : '';
+  PLA.objs.forEach((o, i) => {
+    const m = estimaMes(o, v.parts[i]), lim = o['Data límit'] ? String(o['Data límit']).slice(0, 7) : '';
+    $('#pe' + i).innerHTML = !(o.Meta > 0) ? 'Sense meta' : !m ? 'Sense aportació: no hi arribes' : 'Hi arribes <b>' + elMes(m) + '</b>' + (lim && m > lim ? ' <span class="bad">(tard: el vols per ' + (/^[aeiou]/.test(nomMes(lim)) ? 'a l\'' : 'al ') + nomMes(lim) + ')</span>' : lim ? ' ✓ a temps' : '');
+  });
+  const dif = Math.round((v.total - suma) * 100) / 100;
+  $('#ps').innerHTML = 'Repartit <b>' + eur0(suma) + '</b> de ' + eur0(v.total) + (Math.abs(dif) < 0.5 ? ' · quadra ✓' : dif > 0 ? ' · <span class="bad">et queden ' + eur0(dif) + ' sense repartir</span>' : ' · <span class="bad">has repartit ' + eur0(-dif) + ' de més</span>');
+  return { v: v, dif: dif };
+}
+async function desaPla(b) {
+  const c = calcPla(), v = c.v;
+  if (c.dif < -0.5) return toast('Has repartit més del que vols estalviar', 3000);
+  b.disabled = true; b.textContent = 'Desant…';
+  try {
+    for (let i = 0; i < PLA.objs.length; i++) { const o = PLA.objs[i]; if (Math.abs((o.Mensual || 0) - v.parts[i]) > 0.004) await api('guardarFila', ['Objectius', { ID: o.ID, Mensual: v.parts[i] }, o.ID], true); }
+    await api('guardarConfig', ['objectiu_estalvi_mensual', v.total]);
+    toast('Pla desat ✓'); tanca(); pinta();
+  } catch (e) { toast('No s\'ha pogut desar: ' + e.message, 4000); b.disabled = false; b.textContent = 'Desa el pla'; }
+}
+function extresFins(id, fins) {
+  const ara = avuiLocal(); let tot = 0;
+  if (!id) return 0;
+  (DD.extres || []).forEach(e => {
+    if (e.Actiu === 'no' || e.Objectiu !== id || !e.Data || !(e.Import > 0)) return;
+    const pas = e.Repeteix === 'Cada 6 mesos' ? 6 : e.Repeteix === 'Cada any' ? 12 : 0; let d = e.Data, n = 0;
+    while (d <= fins && n++ < 200) { if (d >= ara) tot += e.Import; if (!pas) break; const m = sumaMes(d.slice(0, 7), pas); d = m + d.slice(7); }
+  });
+  return tot;
+}
+function calcObj() {
+  const n = k => parseFloat(String($('#f_' + k).value).replace(',', '.')) || 0, el = $('#oc'); if (!el) return;
+  const meta = n('meta'), est = n('estalviat'), men = n('mensual'), data = $('#f_datalimit').value, ara = avuiLocal(), rg = $('#or');
+  if (rg) { if (men > Number(rg.max)) rg.max = Math.ceil(men / 50) * 50; if (document.activeElement !== rg) rg.value = men; $('#omv').textContent = (men % 1 ? eur(men) : eur0(men)) + ' / mes'; }
+  const altres = DD.objectius.filter(o => o.ID !== OBJ && (!(o.Meta > 0) || o.Estalviat < o.Meta - 0.005)).reduce((t, o) => t + (o.Mensual || 0), 0);
+  let h = '';
+  if (!(meta > 0)) h = '';
+  else if (est >= meta - 0.005) h = 'Ja hi has arribat ✓';
+  else if (data && data > ara) {
+    const mesos = Math.max(1, (Number(data.slice(0, 4)) - Number(ara.slice(0, 4))) * 12 + Number(data.slice(5, 7)) - Number(ara.slice(5, 7)));
+    const ex = Math.min(meta - est, extresFins(OBJ, data)), cal = Math.ceil(Math.max(0, meta - est - ex) / mesos);
+    h = '🧮 Per arribar-hi <b>' + elMes(data.slice(0, 7)) + '</b> (' + mesos + (mesos === 1 ? ' mes' : ' mesos') + ') hauries de posar-hi <b>' + eur0(cal) + '/mes</b>.' +
+      (ex > 0 ? ' Ja compto ' + eur0(ex) + ' d\'ingressos extra previstos.' : '') +
+      (Math.abs(men - cal) > 0.5 ? ' <button class="link" onclick="$(\'#f_mensual\').value=\'' + cal + '\';calcObj()">Posa ' + eur0(cal) + '</button>' : ' Ja ho tens així ✓') +
+      (men > 0 && men < cal - 0.5 ? '<br><span class="bad">Amb ' + eur0(men) + '/mes et faltarien ' + eur0(meta - est - ex - men * mesos) + ' en aquella data.</span>' : '');
+  } else if (data) h = 'Aquesta data ja ha passat.';
+  else if (men > 0) { const mesos = Math.ceil((meta - est) / men); h = '🧮 Amb ' + eur0(men) + '/mes hi arribaries <b>' + elMes(sumaMes(ara.slice(0, 7), mesos)) + '</b> (' + mesos + ' mesos), sense comptar ingressos extra.'; }
+  else h = 'Posa una data i et diré quant has d\'aportar cada mes.';
+  if (meta > 0 && est < meta - 0.005 && (men > 0 || altres > 0)) h += '<br>En total estalviaries <b>' + eur0(altres + men) + '/mes</b> entre tots els objectius' + (DD.config && DD.config.objectiu_estalvi_mensual ? ' (el teu pla: ' + eur0(Number(DD.config.objectiu_estalvi_mensual)) + ')' : '') + '.';
+  el.innerHTML = h;
 }
 function obreAportar(id) {
   const o = DD.objectius.find(x => x.ID === id);

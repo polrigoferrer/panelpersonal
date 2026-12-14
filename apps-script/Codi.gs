@@ -555,7 +555,7 @@ function setmana_(movs, cats, cfg, avui) {
     perDia: perDia.map(r2_), perDiaQueda: limit > 0 ? r2_(Math.max(0, limit - gastat) / diesQueden) : 0 };
 }
 
-function previsio_(res, fixos, cfg, avui, prov) {
+function previsio_(res, fixos, cfg, avui, prov, movs) {
   const dia = Number(avui.slice(8, 10)), dies = diesDelMes_(res.mes), queden = dies - dia;
   let fixosPend = 0, fixosPassats = 0, ingPend = 0;
   const pendents = [];
@@ -566,9 +566,12 @@ function previsio_(res, fixos, cfg, avui, prov) {
     if (d > dia) { fixosPend += f.Import; pendents.push({ nom: f.Nom, imp: f.Import, dia: d }); }
     else fixosPassats += f.Import;
   });
-  const variable = Math.max(0, res.despeses - fixosPassats);
+  // Les despeses reservades ja pagades són puntuals: no compten per al ritme diari.
+  let puntuals = 0;
+  (movs || []).forEach(function (m) { if (m.tipus === D && m.data.slice(0, 7) === res.mes && m.nota.indexOf('#previst') >= 0) puntuals += m.imp; });
+  const variable = Math.max(0, res.despeses - fixosPassats - puntuals);
   const ritme = dia > 0 ? variable / dia : 0;
-  const despPrev = res.despeses + ritme * queden + fixosPend;
+  let despPrev = res.despeses + ritme * queden + fixosPend;
   const ingPrev = Math.max(res.ingressos + ingPend, num_(cfg.ingres_mensual_previst));
   // Si aquest mes ha decidit no estalviar, l'objectiu d'estalvi no es resta del disponible.
   const objectiu = String(cfg.ultim_repartiment || '') === 'mes ' + res.mes + ' saltat' ? 0 : num_(cfg.objectiu_estalvi_mensual);
@@ -583,6 +586,8 @@ function previsio_(res, fixos, cfg, avui, prov) {
     else if (venceAra) pendents.push({ nom: p.nom, imp: p.imp, dia: Number(p.data.slice(8, 10)), previst: true });
     else if (p.data) provMes += p.mensual;
   });
+  let previstPend = 0; pendents.forEach(function (x) { if (x.previst) previstPend += x.imp; });
+  despPrev += previstPend; // reserves i càrrecs previstos d'aquest mes encara per pagar
   const lliure = ingPrev - objectiu - provMes - reservat - (res.despeses - pagats) - fixosPend;
   return { dia: dia, diesMes: dies, queden: queden, ritmeDiari: r2_(ritme), despesesPrevistes: r2_(despPrev),
     ingressosPrevistos: r2_(ingPrev), estalviPrevist: r2_(ingPrev - despPrev), objectiuEstalvi: objectiu,
@@ -725,7 +730,7 @@ function getDades(mes) {
   delete pla.estimat;
   return {
     versio: VERSIO, avui: avui, mes: mes, resum: res,
-    previsio: mes === avui.slice(0, 7) ? previsio_(res, fixos, cfg, avui, prov) : null,
+    previsio: mes === avui.slice(0, 7) ? previsio_(res, fixos, cfg, avui, prov, movs) : null,
     setmana: setmana_(movs, cats, cfg, avui),
     historial: historial_(movs, mes, 6),
     moviments: movs.filter(function (m) { return m.data.slice(0, 7) === mes; })
