@@ -242,7 +242,7 @@ function pintaNav() {
 }
 /* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
 let FULL = false, POPS = 0, SWR = null;
-const APP_VERSIO = '1.4';
+const APP_VERSIO = '1.4.1';
 async function actualitzaApp() {
   toast('Buscant la versió nova…', 4000);
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
@@ -643,12 +643,12 @@ function obrePla() {
   const total = Number((DD.config || {}).objectiu_estalvi_mensual) || 0, ing = Number((DD.config || {}).ingres_mensual_previst) || 0;
   const mx = Math.max(Math.ceil((ing || 2000) / 100) * 100, Math.ceil(total / 100) * 100);
   PLA = { objs: objs, mx: mx };
-  const fila = (id, v, max, pas) => '<div style="display:flex;gap:10px;align-items:center"><input type="range" id="' + id + 'r" min="0" max="' + max + '" step="' + pas + '" value="' + v + '" style="flex:1;accent-color:var(--pri)" oninput="$(\'#' + id + '\').value=this.value;calcPla()">' +
-    '<input id="' + id + '" inputmode="decimal" value="' + String(v).replace('.', ',') + '" style="width:92px;text-align:right" oninput="calcPla(true)"></div>';
-  obre('<h3>Pla d\'estalvi mensual</h3><label>Quant vols estalviar cada mes (€)</label>' + fila('pt', total, mx, 10) +
-    '<p id="pti" class="muted" style="font-size:13.5px;margin:6px 0 0"></p><label style="margin-top:16px">Com ho reparteixes</label>' +
+  const fila = (id, v, max, pas) => '<div style="display:flex;gap:10px;align-items:center"><input type="range" id="' + id + 'r" min="0" max="' + max + '" step="' + pas + '" value="' + v + '" style="flex:1;accent-color:var(--pri)" oninput="$(\'#' + id + '\').value=this.value;calcPla(false,\'' + id + '\')">' +
+    '<input id="' + id + '" inputmode="decimal" value="' + String(v).replace('.', ',') + '" style="width:92px;text-align:right" oninput="calcPla(true)" onchange="calcPla(true,\'' + id + '\')"></div>';
+  obre('<h3>Pla d\'estalvi mensual</h3><label>1. Quant vols estalviar cada mes (€)</label>' + fila('pt', total, mx, 10) +
+    '<p id="pti" class="muted" style="font-size:13.5px;margin:6px 0 0"></p><label style="margin-top:16px">2. Com ho reparteixes (ha de sumar el total)</label>' +
     objs.map((o, i) => '<div class="cat" style="margin-top:10px"><div class="l"><b>' + esc(o.Icona) + ' ' + esc(o.Nom) + '</b><small class="muted">' + eur0(o.Estalviat) + (o.Meta > 0 ? ' de ' + eur0(o.Meta) : '') + '</small></div>' + fila('pp' + i, o.Mensual || 0, Math.max(mx, o.Mensual || 0), 5) + '<small id="pe' + i + '" class="muted" style="display:block;margin-top:2px"></small></div>').join('') +
-    '<p id="ps" style="font-size:14.5px;margin:14px 0 0"></p><button class="btn" style="margin-top:14px" onclick="desaPla(this)">Desa el pla</button>' +
+    '<p id="ps" style="font-size:14.5px;margin:14px 0 0"></p><button class="btn" id="pb" style="margin-top:14px" onclick="desaPla(this)">Desa el pla</button>' +
     '<p class="muted" style="font-size:12.5px;margin:10px 0 0">Mou les barres o escriu l\'import. Les dates són aproximades: quan acabis un objectiu, la seva quota passa al següent i hi arribaràs abans. És el pla: els diners només es mouen quan confirmes el repartiment en cobrar.</p>');
   calcPla();
 }
@@ -656,8 +656,15 @@ function llegeixPla() {
   const n = id => Math.max(0, parseFloat(String($('#' + id).value).replace(',', '.')) || 0);
   return { total: n('pt'), parts: PLA.objs.map((o, i) => n('pp' + i)) };
 }
-function calcPla(escrit) {
-  const v = llegeixPla(), suma = v.parts.reduce((a, b) => a + b, 0), ing = Number((DD.config || {}).ingres_mensual_previst) || 0;
+function calcPla(escrit, qui) {
+  let v = llegeixPla(), suma = v.parts.reduce((a, b) => a + b, 0);
+  // No deixa passar-se: la barra (o l'import escrit) que has tocat s'atura quan ja has repartit tot el total.
+  if (qui && qui !== 'pt' && suma > v.total + 0.004) {
+    const i = Number(qui.slice(2)), max = Math.max(0, Math.round((v.total - (suma - v.parts[i])) * 100) / 100);
+    $('#' + qui).value = String(max).replace('.', ','); $('#' + qui + 'r').value = max;
+    v = llegeixPla(); suma = v.parts.reduce((a, b) => a + b, 0);
+  }
+  const ing = Number((DD.config || {}).ingres_mensual_previst) || 0;
   if (escrit) { $('#ptr').value = v.total; PLA.objs.forEach((o, i) => { $('#pp' + i + 'r').value = v.parts[i]; }); }
   $('#pti').innerHTML = ing > 0 ? 'És el <b>' + Math.round(v.total / ing * 100) + ' %</b> del que cobres (' + eur0(ing) + '). Et quedarien ' + eur0(ing - v.total) + ' per a tota la resta.' : '';
   PLA.objs.forEach((o, i) => {
@@ -665,12 +672,15 @@ function calcPla(escrit) {
     $('#pe' + i).innerHTML = !(o.Meta > 0) ? 'Sense meta' : !m ? 'Sense aportació: no hi arribes' : 'Hi arribes <b>' + elMes(m) + '</b>' + (lim && m > lim ? ' <span class="bad">(tard: el vols per ' + (/^[aeiou]/.test(nomMes(lim)) ? 'a l\'' : 'al ') + nomMes(lim) + ')</span>' : lim ? ' ✓ a temps' : '');
   });
   const dif = Math.round((v.total - suma) * 100) / 100;
-  $('#ps').innerHTML = 'Repartit <b>' + eur0(suma) + '</b> de ' + eur0(v.total) + (Math.abs(dif) < 0.5 ? ' · quadra ✓' : dif > 0 ? ' · <span class="bad">et queden ' + eur0(dif) + ' sense repartir</span>' : ' · <span class="bad">has repartit ' + eur0(-dif) + ' de més</span>');
+  const ok = Math.abs(dif) < 0.005, f = x => (x % 1 ? eur(x) : eur0(x));
+  $('#ps').innerHTML = ok ? '<span class="ok">Repartit <b>' + f(suma) + '</b> de ' + f(v.total) + ' · quadra ✓</span>' :
+    '<span class="bad"><b>' + (dif > 0 ? 'Et falten ' + f(dif) + ' per repartir' : 'T\'has passat de ' + f(-dif)) + '</b> · repartit ' + f(suma) + ' de ' + f(v.total) + '. No es pot desar fins que quadri.</span>';
+  const pb = $('#pb'); if (pb) { pb.disabled = !ok; pb.style.opacity = ok ? '' : '.45'; }
   return { v: v, dif: dif };
 }
 async function desaPla(b) {
   const c = calcPla(), v = c.v;
-  if (c.dif < -0.5) return toast('Has repartit més del que vols estalviar', 3000);
+  if (Math.abs(c.dif) >= 0.005) return toast('Primer ha de quadrar el repartiment amb el total', 3000);
   b.disabled = true; b.textContent = 'Desant…';
   try {
     for (let i = 0; i < PLA.objs.length; i++) { const o = PLA.objs[i]; if (Math.abs((o.Mensual || 0) - v.parts[i]) > 0.004) await api('guardarFila', ['Objectius', { ID: o.ID, Mensual: v.parts[i] }, o.ID], true); }
