@@ -241,7 +241,7 @@ function pintaNav() {
 }
 /* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
 let FULL = false, POPS = 0, SWR = null;
-const APP_VERSIO = '1.3';
+const APP_VERSIO = '1.3.1';
 async function actualitzaApp() {
   toast('Buscant la versió nova…', 4000);
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
@@ -398,6 +398,7 @@ function vEstalvi() {
   h += '<button class="btn sec" style="margin-top:12px" onclick="obreObjectiu()">Nou objectiu</button></div>';
   if (V12()) {
     const nomObj = id => { const o = DD.objectius.find(x => x.ID === id); return o ? o.Nom : 'el que li falti més'; };
+    h += vCalendari(4, true);
     h += '<div class="card glass"><h2>Ingressos extra previstos</h2>' + (DD.extres.length ? '' : '<div class="empty">Paga doble, beca… Compten per calcular quan arribes a cada objectiu.</div>') +
       DD.extres.map(e => '<button class="row" onclick="obreExtra(\'' + esc(e.ID) + '\')"><div class="ico">✨</div><div class="mid"><b>' + esc(e.Nom) + '</b><small>' + diaCurt(e.Data) + ' ' + e.Data.slice(0, 4) + ' · ' + esc(e.Repeteix.toLowerCase()) + ' · per a ' + esc(nomObj(e.Objectiu)) + (e.Actiu === 'no' ? ' · aturat' : '') + '</small></div><div class="amt ok">' + eur0(e.Import) + '</div></button>').join('') +
       '<button class="btn sec" style="margin-top:12px" onclick="obreExtra()">Nou ingrés extra previst</button></div>';
@@ -661,6 +662,18 @@ function obreExtra(id) {
     camp('Repeteix', 'Es repeteix', 'text', { ops: ['Un cop', 'Cada 6 mesos', 'Cada any'] }), camp('Objectiu', 'Per a quin objectiu', 'text', { ops: [''].concat(noms) }), camp('Actiu', 'Actiu', 'text', { ops: ['sí', 'no'] })],
     Object.assign({}, e, { Objectiu: nomDe(e.Objectiu) }), v => { const o = DD.objectius.find(x => x.Nom === v.Objectiu); return fes('guardarFila', ['Extres', Object.assign({ ID: id || '' }, v, { Objectiu: o ? o.ID : '' })], 'Desat ✓'); },
     id ? () => fes('esborrarFila', ['Extres', id], 'Esborrat') : null);
+}
+function vCalendari(n, targeta) {
+  const cal = (DD.pla && DD.pla.calendari) || []; if (!cal.length) return '';
+  const nom = id => { const o = DD.objectius.find(x => x.ID === id); return o ? esc(o.Icona) + ' ' + esc(o.Nom) : ''; };
+  const files = cal.slice(0, n).map(f => '<div class="cat"><div class="l"><b style="text-transform:capitalize">' + nomMes(f.mes) + '</b><span><b class="ok">+' + eur0(f.quota + f.extra) + '</b></span></div>' +
+    (f.extra > 0 ? '<small class="muted" style="display:block">' + (f.quota > 0 ? eur0(f.quota) + ' del mes + ' : '') + eur0(f.extra) + ' de ' + esc(f.extres.join(' i ')) + '</small>' : '') +
+    f.parts.map(x => '<div class="l" style="margin-top:4px"><small>' + nom(x.id) + '</small><small class="muted">+' + eur0(x.imp) + ' · portaràs ' + eur0(x.acumulat) + (x.complet ? ' ✓' : '') + '</small></div>').join('') +
+    '<div class="l" style="margin-top:4px"><small class="muted">Total estalviat</small><small><b>' + eur0(f.total) + '</b></small></div></div>').join('');
+  if (!targeta) return files;
+  return '<div class="card glass"><h2>Com repartiràs l\'estalvi</h2>' + files +
+    (cal.length > n ? '<button class="btn sec" style="margin-top:12px" onclick="obre(\'<h3>Pla dels propers mesos</h3>\' + vCalendari(12) + \'<p class=&quot;muted&quot; style=&quot;font-size:13.5px&quot;>És una previsió: els diners només es mouen quan confirmes el repartiment. Per canviar-la, toca un objectiu i canvia la quota mensual, o edita els ingressos extra.</p>\')">Veure els 12 mesos</button>' : '') +
+    '<p class="muted" style="font-size:12.5px;margin:10px 0 0">Previsió amb les quotes mensuals i els ingressos extra. Toca un objectiu per canviar-ne la quota.</p></div>';
 }
 function obrePagat(id) {
   const x = DD.provisions.items.find(y => y.ID === id); if (!x) return;

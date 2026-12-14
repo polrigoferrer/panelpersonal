@@ -447,7 +447,7 @@ function quotes_(estat) {
   return q;
 }
 /** Mes (yyyy-mm) en què arribaria cada objectiu, comptant les aportacions mensuals i els ingressos extra previstos. */
-function projeccio_(objs, extres, avui) {
+function projeccio_(objs, extres, avui, cal) {
   const estat = objs.map(function (o) { return { id: o.ID, meta: o.Meta, est: o.Estalviat, mensual: o.Mensual }; });
   const out = {}, mesAra = avui.slice(0, 7);
   const posa = function (id, imp) {
@@ -462,15 +462,21 @@ function projeccio_(objs, extres, avui) {
   const marca = function (mes) { estat.forEach(function (o) { if (o.meta > 0 && o.est >= o.meta - 0.005 && !out[o.id]) out[o.id] = mes; }); };
   estat.forEach(function (o) { if (o.meta > 0 && o.est >= o.meta - 0.005) out[o.id] = 'fet'; });
   for (let i = 0; i <= 480; i++) {
-    const mes = mesAnterior_(mesAra, -i);
-    if (i > 0) { const q = quotes_(estat); estat.forEach(function (o) { if (q[o.id]) o.est += q[o.id]; }); }
+    const mes = mesAnterior_(mesAra, -i), abans = {}, fila = { mes: mes, quota: 0, extra: 0, extres: [], parts: [] };
+    estat.forEach(function (o) { abans[o.id] = o.est; });
+    if (i > 0) { const q = quotes_(estat); estat.forEach(function (o) { if (q[o.id]) { o.est += q[o.id]; fila.quota += q[o.id]; } }); }
     extres.forEach(function (e) {
       if (e.Actiu === 'no' || !e.Data || !(e.Import > 0)) return;
       const dif = mesosEntre_(e.Data, mes + '-01'), pas = e.Repeteix === CADA_6 ? 6 : e.Repeteix === CADA_ANY ? 12 : 0;
       if (dif < 0 || (pas ? dif % pas !== 0 : dif !== 0)) return;
       if (i === 0 && mes + e.Data.slice(7) < avui) return; // ja ha passat aquest mes
-      posa(e.Objectiu, e.Import);
+      posa(e.Objectiu, e.Import); fila.extra += e.Import; fila.extres.push(e.Nom);
     });
+    if (cal && cal.length < 12 && (i > 0 || fila.extra > 0)) {
+      estat.forEach(function (o) { const d = r2_(o.est - abans[o.id]); if (d > 0) fila.parts.push({ id: o.id, imp: d, acumulat: r2_(o.est), complet: o.meta > 0 && o.est >= o.meta - 0.005 }); });
+      fila.quota = r2_(fila.quota); fila.extra = r2_(fila.extra); fila.total = r2_(estat.reduce(function (t, o) { return t + o.est; }, 0));
+      if (fila.parts.length) cal.push(fila);
+    }
     marca(mes);
     if (estat.every(function (o) { return !(o.meta > 0) || out[o.id]; })) break;
   }
@@ -479,13 +485,13 @@ function projeccio_(objs, extres, avui) {
 /** Resum de l'estalvi: què hi ha als comptes d'estalvi, què està assignat a objectius i la proposta del mes. */
 function plaEstalvi_(objs, extres, comptes, cfg, avui) {
   const estat = objs.map(function (o) { return { id: o.ID, meta: o.Meta, est: o.Estalviat, mensual: o.Mensual }; });
-  const q = quotes_(estat), proj = projeccio_(objs, extres, avui);
+  const cal = [], q = quotes_(estat), proj = projeccio_(objs, extres, avui, cal);
   const saldo = comptes.filter(function (c) { return c.Tipus !== 'Corrent' && c.Tipus !== 'Efectiu'; }).reduce(function (s, c) { return s + c.Saldo; }, 0);
   const assignat = objs.reduce(function (s, o) { return s + o.Estalviat; }, 0);
   const proposta = objs.filter(function (o) { return q[o.ID] > 0; }).map(function (o) { return { id: o.ID, nom: o.Nom, icona: o.Icona, imp: r2_(q[o.ID]) }; });
   return { saldo: r2_(saldo), assignat: r2_(assignat), senseAssignar: r2_(saldo - assignat), proposta: proposta,
     total: r2_(proposta.reduce(function (s, x) { return s + x.imp; }, 0)), fetAquestMes: String(cfg.ultim_repartiment || '').indexOf('mes ' + periode_(avui)) === 0,
-    saltat: String(cfg.ultim_repartiment || '') === 'mes ' + periode_(avui) + ' saltat', periode: periode_(avui), estimat: proj };
+    saltat: String(cfg.ultim_repartiment || '') === 'mes ' + periode_(avui) + ' saltat', periode: periode_(avui), estimat: proj, calendari: cal };
 }
 /** Mes al qual compta l'estalvi: la nòmina cobrada del dia 25 en endavant ja és del mes següent. */
 function periode_(data) {
