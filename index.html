@@ -242,7 +242,7 @@ function pintaNav() {
 }
 /* Botó enrere d'Android: tanca el formulari obert; si no n'hi ha, torna a Inici; des d'Inici surt de l'app. */
 let FULL = false, POPS = 0, SWR = null;
-const APP_VERSIO = '1.5';
+const APP_VERSIO = '1.5.1';
 async function actualitzaApp() {
   toast('Buscant la versió nova…', 4000);
   try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); }
@@ -403,6 +403,8 @@ function vEstalvi() {
         '<div class="l" style="margin-top:6px"><small class="muted">' + diaCurt(x.data) + ' ' + x.data.slice(0, 4) + ' · ' + (x.dies < 0 ? 'pendent de pagar' : diesText(x.dies)) + '</small>' + (x.reserva ? '<button class="link" onclick="obrePagat(\'' + esc(x.ID) + '\')">Reservat · marca com a pagat</button>' : '<small class="muted">aparta <b>' + eur(x.mensual) + '</b>/mes' + (x.acumulat > 0 ? ' · ara: ' + eur0(x.acumulat) : '') + '</small>') + '</div>' +
         (v12 && x.repeteix === 'Cada any' && !vella ? '<button class="link" style="margin-top:4px" onclick="creaReserva(\'' + esc(x.ID) + '\')">Crea-li una reserva pròpia</button>' : '') + '</div>';
     });
+    const fr = v12 ? faltaReserves() : 0;
+    if (fr > 0.5) h += '<button class="btn" style="margin-top:12px" onclick="obreRepartir({reserves:true})">🛡️ Aparta el que falta (' + eur(fr) + ')</button>';
     if (pv.items.length) h += '<table class="prev"><tr><td>Has d\'apartar cada mes</td><td><b>' + eur(pv.mensual) + '</b></td></tr><tr><td>Hauries de tenir guardat ara</td><td><b>' + eur(pv.acumulat) + '</b></td></tr>' + (v12 && DD.objectius.some(esRes) ? '<tr><td>Tens guardat a les reserves</td><td><b>' + eur(DD.objectius.filter(esRes).reduce((t, o) => t + (o.Estalviat || 0), 0)) + '</b></td></tr>' : '') + '</table>';
     h += '<button class="btn sec" style="margin-top:12px" onclick="obrePrevist()">Nou càrrec previst (cada any)</button>' + (V13() ? '<button class="btn sec" style="margin-top:10px" onclick="obrePrevist(null,true)">📌 Reserva una despesa d\'aquest mes</button>' : '') + '</div>';
   }
@@ -663,6 +665,8 @@ const resDe = id => DD.objectius.find(o => o.ID === 'res-' + id);
 const anuals = () => ((DD.provisions && DD.provisions.items) || []).filter(x => x.repeteix === 'Cada any');
 const quotaRes = x => Math.round(x.imp / 12 * 100) / 100;
 const fitxaRes = (x, guardat) => ({ ID: 'res-' + x.ID, Nom: x.nom, Meta: x.imp, Estalviat: guardat, 'Data límit': x.data, Icona: '🛡️', Mensual: quotaRes(x), Nota: 'Reserva obligatòria' });
+const faltesRes = () => anuals().map(x => [resDe(x.ID), x]).filter(y => y[0]).map(y => ({ id: y[0].ID, imp: Math.round(Math.min(y[1].imp, y[1].acumulat) * 100 - (y[0].Estalviat || 0) * 100) / 100 })).filter(y => y.imp > 0.5);
+const faltaReserves = () => Math.round(faltesRes().reduce((t, y) => t + y.imp, 0) * 100) / 100;
 const resVella = () => DD.objectius.find(o => !esRes(o) && /asseguran|reserva obligat/i.test(o.Nom));
 async function creaReserva(id) {
   const x = anuals().find(y => y.ID === id); if (!x) return;
@@ -825,14 +829,16 @@ function obreCompte(nom) {
 let REP = null, PAG = null;
 function obreRepartir(op) {
   op = op || {}; const pl = DD.pla, r = rols();
-  const objs = DD.objectius.filter(o => !(o.Meta > 0) || o.Estalviat < o.Meta - 0.005).sort((a, b) => (esRes(b) ? 1 : 0) - (esRes(a) ? 1 : 0));
+  const objs = DD.objectius.filter(o => (!(o.Meta > 0) || o.Estalviat < o.Meta - 0.005) && (!op.reserves || esRes(o))).sort((a, b) => (esRes(b) ? 1 : 0) - (esRes(a) ? 1 : 0));
   if (!objs.length) return toast('Primer crea un objectiu d\'estalvi');
   if (!op.assigna && !r.estalvi) return toast('Primer crea un compte de tipus Estalvi');
   const prop = {}; if (op.mensual) pl.proposta.forEach(x => { prop[x.id] = x.imp; });
+  if (op.reserves) faltesRes().forEach(x => { prop[x.id] = x.imp; });
   REP = { op: op, objs: objs, origen: op.origen && op.origen !== r.estalvi ? op.origen : r.efectiu, id: idNou() };
-  const total = op.assigna ? op.assigna : op.mensual ? pl.total : '';
+  const total = op.assigna ? op.assigna : op.mensual ? pl.total : op.reserves ? faltaReserves() : '';
   const comptes = DD.comptes.map((c, i) => [c, i]).filter(x => x[0].Nom !== r.estalvi);
-  obre('<h3>' + (op.assigna ? 'Assigna el que tens a Estalvis' : op.mensual ? 'Reparteix l\'estalvi del mes' : 'Guarda una part a Estalvis') + '</h3>' +
+  obre('<h3>' + (op.assigna ? 'Assigna el que tens a Estalvis' : op.mensual ? 'Reparteix l\'estalvi del mes' : op.reserves ? 'Aparta per a les reserves obligatòries' : 'Guarda una part a Estalvis') + '</h3>' +
+    (op.reserves ? '<p class="muted" style="font-size:14.5px;margin-top:0">És el que et falta per anar al dia amb les assegurances. Es passa a Estalvis i queda apuntat a cada reserva. No compta com l\'estalvi del mes.</p>' : '') +
     (op.extra ? '<p class="muted" style="font-size:14.5px;margin-top:0">Has apuntat un ingrés de ' + eur(op.extra) + '. Si en vols guardar una part, posa quant i a quin objectiu. Si no, torna enrere.</p>' : '') +
     (op.assigna ? '<p class="muted" style="font-size:14.5px;margin-top:0">Aquests diners ja són al compte d\'estalvi. Només cal dir per a què són.</p><input type="hidden" id="rt" value="' + total + '">' :
       '<label>Quant passes a Estalvis (€)</label><input id="rt" inputmode="decimal" value="' + esc(String(total).replace('.', ',')) + '" oninput="sumaRep()"><label>D\'on surten</label><div class="chips">' +
@@ -850,7 +856,7 @@ async function desaRepartir(b) {
   if (!(v.total > 0)) return toast('Posa quant passes a Estalvis');
   if (v.suma > v.total + 0.005) return toast('Has repartit més del que hi ha');
   b.disabled = true; b.textContent = 'Desant…';
-  const ok = await fes('repartir', [{ id: REP.id, total: op.assigna ? 0 : v.total, origen: op.assigna ? '' : REP.origen, parts: v.parts, data: avuiLocal(), nota: op.mensual ? 'Estalvi del mes' : op.assigna ? 'Assignació' : 'Estalvi extra', mensual: !!op.mensual }],
+  const ok = await fes('repartir', [{ id: REP.id, total: op.assigna ? 0 : v.total, origen: op.assigna ? '' : REP.origen, parts: v.parts, data: avuiLocal(), nota: op.mensual ? 'Estalvi del mes' : op.assigna ? 'Assignació' : op.reserves ? 'Reserves obligatòries' : 'Estalvi extra', mensual: !!op.mensual }],
     op.assigna ? 'Assignat ✓' : eur(v.total) + ' a Estalvis ✓');
   if (ok) tanca(); else { b.disabled = false; b.textContent = 'Confirma'; }
 }
